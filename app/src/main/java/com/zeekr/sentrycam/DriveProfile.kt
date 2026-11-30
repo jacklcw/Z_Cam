@@ -247,6 +247,7 @@ object DriveProfile {
             if (start != 0 && start != mode) { log(ctx, "ignition on, starting in 0x${hex(start)}"); write(ctx, FUNC_DRIVE_MODE, start) }
         }
         try { acTick(ctx, p, ignOn, lastIgn != -1 && lastIgn !in IGN_ON && ignOn) } catch (e: Throwable) { log(ctx, "circ ${e.javaClass.simpleName} ${e.message}") }
+        try { rearTick(ctx, p, ignOn, lastIgn != -1 && lastIgn !in IGN_ON && ignOn) } catch (e: Throwable) { log(ctx, "rearac ${e.javaClass.simpleName} ${e.message}") }
         lastIgn = ign
         if (mode > 0 && mode != lastMode && MODES.any { it.first == mode }) {
             log(ctx, "drive mode 0x${hex(mode)}")
@@ -282,6 +283,32 @@ object DriveProfile {
             log(ctx, "circ: after start car reads 0x${hex(cur)}, want 0x${hex(want)}")
             if (want in CIRC_VALUES && want != 0 && want != cur) write(ctx, FUNC_CIRC, want)
         }
+    }
+
+    /** Second-row A/C power (IHvac 0x10010100, zone 0x80, 1 on / 0 off: found by toggling the switch with the probe). */
+    private const val FUNC_REAR_AC = 0x10010100
+    private const val ZONE_ROW2 = 0x80
+    private var rearFrom = 0L
+    private var rearUntil = 0L
+    private var rearLast = 0L
+    private fun readZ(id: Int, zone: Int): Int? = try { (fn!!.javaClass.getMethod("getFunctionValue", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(fn, id, zone) as? Number)?.toInt() } catch (_: Throwable) { null }
+
+    /**
+     * Second-row A/C at start ("acRear": 0 keep, 1 on, 2 off). The car sometimes switches the row off by itself after ignition, so for a minute
+     * after ignition-on the wanted state is re-applied whenever the car reads something else (written only on a difference).
+     */
+    private fun rearTick(ctx: Context, p: android.content.SharedPreferences, ignOn: Boolean, edgeOn: Boolean) {
+        val want = when (p.getString("acRear", "0")) { "1" -> 1; "2" -> 0; else -> { rearUntil = 0L; return } }
+        val now = System.currentTimeMillis()
+        if (edgeOn) { rearFrom = now + 4000; rearUntil = now + 60_000; log(ctx, "rearac: ignition on, car reads ${readZ(FUNC_REAR_AC, ZONE_ROW2)}") }
+        if (!ignOn || now < rearFrom || now > rearUntil || now - rearLast < 5000) return
+        if (!connect(ctx)) return
+        val cur = readZ(FUNC_REAR_AC, ZONE_ROW2) ?: return
+        if (cur == want) return
+        rearLast = now
+        val ok = try { fn!!.javaClass.getMethod("setFunctionValue", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(fn, FUNC_REAR_AC, ZONE_ROW2, want) } catch (e: Throwable) { "err:" + (e.cause ?: e).javaClass.simpleName + " " + (e.cause ?: e).message }
+        Thread.sleep(150)
+        log(ctx, "rearac: $cur -> $want returned $ok, now ${readZ(FUNC_REAR_AC, ZONE_ROW2)}")
     }
 
     /** Fast loop (4 times a second): while the car regenerates and the mode has "Change the ambient colour while regen braking" ticked, show the braking colour; restore afterwards. */

@@ -291,7 +291,7 @@ class MainActivity : AppCompatActivity() {
             isChecked = p.getBoolean("parkCut", true)
             setOnCheckedChangeListener { _, on -> p.edit().putBoolean("parkCut", on).apply(); Park.poke(); syncService() }
         }
-        for ((id, key) in listOf(R.id.flOnlyL to "flOnly_L", R.id.flOnlyR to "flOnly_R", R.id.flGearL to "flLeftGear", R.id.flGearR to "flRightGear", R.id.flGearB to "flRearGear", R.id.flGearF to "flFrontGear", R.id.flBlinkCenter to "flBlinkCenter", R.id.flBlackBg to "flBlackBg", R.id.webFloatAlways to "webFloatAlways"))
+        for ((id, key) in listOf(R.id.flOnlyL to "flOnly_L", R.id.flOnlyR to "flOnly_R", R.id.flGearL to "flLeftGear", R.id.flGearR to "flRightGear", R.id.flGearB to "flRearGear", R.id.flGearF to "flFrontGear", R.id.flBlinkCenter to "flBlinkCenter", R.id.flBlinkOwn to "flBlinkOwn", R.id.flBlackBg to "flBlackBg", R.id.webFloatAlways to "webFloatAlways"))
             findViewById<CompoundButton>(id).apply {
                 isChecked = p.getBoolean(key, false)
                 setOnCheckedChangeListener { _, on -> p.edit().putBoolean(key, on).apply(); syncService() }
@@ -335,6 +335,13 @@ class MainActivity : AppCompatActivity() {
                 acListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == "acCirc") runOnUiThread { show(btn) } }
                 p.registerOnSharedPreferenceChangeListener(acListener)
                 setOnClickListener { ZDialog.choose(this@MainActivity, "Circulation at start", names, vals.indexOf(p.getString("acCirc", "0")).coerceAtLeast(0)) { i -> p.edit().putString("acCirc", vals[i]).apply(); show(this); syncService() } }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * ZScale.density(context)).toInt() })
+            val rv = listOf("0", "1", "2"); val rn = listOf("Keep (the car decides)", "Always on", "Always off")
+            fun showR(b: Button) { b.text = "Second row A/C at start: " + rn[rv.indexOf(p.getString("acRear", "0")).coerceAtLeast(0)] }
+            addView(TextView(context).apply { tag = "m"; textSize = 13f; text = "Re-applies the second row switch for a minute after the car is switched on, because the car can turn it off by itself." }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * ZScale.density(context)).toInt() })
+            addView(Button(context).apply {
+                tag = "seg"; isAllCaps = false; showR(this)
+                setOnClickListener { ZDialog.choose(this@MainActivity, "Second row A/C at start", rn, rv.indexOf(p.getString("acRear", "0")).coerceAtLeast(0)) { i -> p.edit().putString("acRear", rv[i]).apply(); showR(this); syncService() } }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * ZScale.density(context)).toInt() })
         }
         buildTripCard { syncService() }
@@ -1523,7 +1530,7 @@ class MainActivity : AppCompatActivity() {
         k == "webBookmarks" || k == "webHistory" || k == "webTabs" || k == "webTabsDesk" || k == "webTabIdx" || k == "webUrl" -> "webdata"
         k.startsWith("web") -> "web"
         k.startsWith("eng") || k.startsWith("welcome") || k.startsWith("lock") -> "eng"
-        k.startsWith("pf") || k == "acCirc" || k == "acLast" -> "pf"
+        k.startsWith("pf") || k == "acCirc" || k == "acLast" || k == "acRear" -> "pf"
         k.startsWith("tw") -> "tw"
         k.startsWith("mc") -> "mc"
         k.startsWith("rev") -> "rev"
@@ -1537,7 +1544,7 @@ class MainActivity : AppCompatActivity() {
     // (the window switches, camera tuning...). Defaults go in first, saved values override them.
     private fun backupDefaults(): Map<String, Any> {
         val m = LinkedHashMap<String, Any>()
-        for (k in listOf("flLeft", "flRight", "flRear", "flFront", "flOnly_L", "flOnly_R", "flLeftGear", "flRightGear", "flRearGear", "flFrontGear", "flBlinkCenter", "flBlackBg", "bsHud", "bsRightPos", "revOn", "slOn", "slBeep", "slLog", "mmOn", "webHudOn", "webFloatOn", "webFloatAlways", "flMedia")) m[k] = false
+        for (k in listOf("flLeft", "flRight", "flRear", "flFront", "flOnly_L", "flOnly_R", "flLeftGear", "flRightGear", "flRearGear", "flFrontGear", "flBlinkCenter", "flBlinkOwn", "flBlackBg", "bsHud", "bsRightPos", "revOn", "slOn", "slBeep", "slLog", "mmOn", "webHudOn", "webFloatOn", "webFloatAlways", "flMedia")) m[k] = false
         for (k in listOf("flMaster", "parkCut", "bsSignal", "slGlow")) m[k] = true
         m["revVert"] = false; m["revGearOn"] = false; m["revFlash"] = true; m["revLen"] = 90; m["revX"] = 55; m["revY"] = 65; m["revGearX"] = 12; m["revGearY"] = 65; m["revGearSize"] = 10
         m["revAlign"] = "0"; m["revSrc"] = "0"; m["revGearFont"] = "Orbitron"

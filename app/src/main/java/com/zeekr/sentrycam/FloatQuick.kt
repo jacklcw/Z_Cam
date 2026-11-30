@@ -645,9 +645,11 @@ object FloatQuick {
             }
             txt.textSize = 32f * d; txt.color = pal.fg
             val tw = txt.measureText(label); val ph = 64f * d; val py = (by - (if (open || gopen >= 0 || vopen) r2 + grow else r1 + grow) - ph - 14f * d).coerceIn(loc[1] + 8f * d, Math.max(loc[1] + 8f * d, by - br - ph - 6f * d))
+            val sw = resources.displayMetrics.widthPixels.toFloat()
+            val lx = if (tw + 48f * d < sw) bx.coerceIn(tw / 2 + 24f * d, sw - tw / 2 - 24f * d) else sw / 2   // a label wider than the screen must not crash the ring
             fill.style = Paint.Style.FILL; fill.color = pal.card
-            cv.drawRoundRect(bx.coerceIn(tw / 2 + 24f * d, resources.displayMetrics.widthPixels - tw / 2 - 24f * d) - tw / 2 - 16f * d, py, bx.coerceIn(tw / 2 + 24f * d, resources.displayMetrics.widthPixels - tw / 2 - 24f * d) + tw / 2 + 16f * d, py + ph, ph / 2, ph / 2, fill)
-            cv.drawText(label, bx.coerceIn(tw / 2 + 24f * d, resources.displayMetrics.widthPixels - tw / 2 - 24f * d), py + ph / 2 + 11f * d, txt)
+            cv.drawRoundRect(lx - tw / 2 - 16f * d, py, lx + tw / 2 + 16f * d, py + ph, ph / 2, ph / 2, fill)
+            cv.drawText(label, lx, py + ph / 2 + 11f * d, txt)
             cv.restore()
         }
 

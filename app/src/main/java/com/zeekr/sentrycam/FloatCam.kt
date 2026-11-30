@@ -135,7 +135,7 @@ class FloatCam(private val ctx: Context) {
                         try { wm.updateViewLayout(w.root, lp) } catch (_: Throwable) {}
                         FloatPush.moved(w.key, dm.widthPixels, dm.heightPixels)
                     }
-                    MotionEvent.ACTION_UP -> { p.edit().putInt("${w.key}X", lp.x).putInt("${w.key}Y", lp.y).apply() }
+                    MotionEvent.ACTION_UP -> { p.edit().putInt("${posKey(w)}X", lp.x).putInt("${posKey(w)}Y", lp.y).apply() }
                 }
                 true
             }
@@ -251,7 +251,7 @@ class FloatCam(private val ctx: Context) {
                         }
                     }
                     MotionEvent.ACTION_UP -> {
-                        if (moved) p.edit().putInt("${w.key}X", lp.x).putInt("${w.key}Y", lp.y).apply()
+                        if (moved) p.edit().putInt("${posKey(w)}X", lp.x).putInt("${posKey(w)}Y", lp.y).apply()
                         if (!pinched && !moved && FloatPush.overlapsOther(w.key)) raise(w, true)   // rebuilt, not re-added: a re-added window came back transparent
                         pinched = false; moved = false
                     }
@@ -281,7 +281,7 @@ class FloatCam(private val ctx: Context) {
             wm.addView(box, lp)
             w.root = box; w.lp = lp
             main.post { OverlayTop.raise(ctx) }   // the dock and the floating button always sit above every window
-            FloatPush.register(w.key, FloatPush.Item(lp, { w.root }, wm) { x, y -> p.edit().putInt("${w.key}X", x).putInt("${w.key}Y", y).apply() })
+            FloatPush.register(w.key, FloatPush.Item(lp, { w.root }, wm) { x, y -> p.edit().putInt("${posKey(w)}X", x).putInt("${posKey(w)}Y", y).apply() })
             Logger.log(ctx, "floatcam: ${w.key} on")
         } catch (e: Throwable) { Logger.log(ctx, "floatcam: ${w.key} addView failed ${e.javaClass.simpleName} ${e.message ?: ""}") }
     }
@@ -418,7 +418,13 @@ class FloatCam(private val ctx: Context) {
                                 l.x = (cx - nw / 2).coerceIn(0, (dm.widthPixels - nw).coerceAtLeast(0)); l.y = (cy - nh / 2).coerceIn(0, (dm.heightPixels - nh).coerceAtLeast(0))   // applied by the rebuild below
                             }
                         }
-                        if (p.getBoolean("flBlinkCenter", false)) {
+                        if (ownSpot()) {
+                            // the user's own place for the enlarged window (dragged there while the blinker was on); centre until they pick one
+                            val dm = ctx.resources.displayMetrics
+                            l.x = p.getInt("flBlink_${w.key}X", (dm.widthPixels - l.width) / 2).coerceIn(0, (dm.widthPixels - l.width).coerceAtLeast(0))
+                            l.y = p.getInt("flBlink_${w.key}Y", (dm.heightPixels - l.height) / 2).coerceIn(0, (dm.heightPixels - l.height).coerceAtLeast(0))
+                            if (p.getInt("flBlinkSize", 0) <= 0) try { wm.updateViewLayout(w.root, l) } catch (_: Throwable) {}
+                        } else if (p.getBoolean("flBlinkCenter", false)) {
                             val dm = ctx.resources.displayMetrics
                             l.x = ((dm.widthPixels - l.width) / 2).coerceAtLeast(0); l.y = ((dm.heightPixels - l.height) / 2).coerceAtLeast(0)
                             if (p.getInt("flBlinkSize", 0) <= 0) try { wm.updateViewLayout(w.root, l) } catch (_: Throwable) {}
@@ -438,12 +444,16 @@ class FloatCam(private val ctx: Context) {
             }
             syncBgScrim()
             // a blinker window centred on screen outranks the floating button and the dock
-            val yieldNow = p.getBoolean("flBlinkCenter", false) && all.any { it.blink && it.root != null }
+            val yieldNow = p.getBoolean("flBlinkCenter", false) && !ownSpot() && all.any { it.blink && it.root != null }
             if (!yieldNow) hideScrim()
             if (yieldNow != FloatMaster.yieldToBlink) { FloatMaster.yieldToBlink = yieldNow; if (!yieldNow) OverlayTop.raise(ctx) }
             if (all.any { p.getBoolean(it.key, false) }) main.postDelayed(this, 250)
         }
     }
+
+    private fun ownSpot() = p.getBoolean("flBlinkOwn", false)
+    /** Pref prefix for a window's dragged place: the enlarged blinker spot while it is enlarged on its own spot, else its normal place. */
+    private fun posKey(w: Win) = if (w.blink && ownSpot()) "flBlink_${w.key}" else w.key
 
     // Centred blinker window: a translucent black layer over the whole screen, behind the window, so the eye goes to the picture.
     private var scrim: View? = null

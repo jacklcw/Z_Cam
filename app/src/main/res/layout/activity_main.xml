@@ -396,6 +396,9 @@
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/flBlinkCenter" android:tag="sw"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:text="Left / Right: centre on screen while the blinker is on"/>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/flBlinkOwn" android:tag="sw"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="Left / Right: enlarged window uses my own spot (drag it while the blinker is on; it remembers)"/>
                     <TextView android:id="@+id/flBlinkSizeLabel" android:tag="m" android:text="Left / Right: enlarge while the blinker is on: off"
                         android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="6dp"/>
                     <SeekBar android:id="@+id/flBlinkSize" android:tag="seek" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="15"/>

@@ -131,8 +131,16 @@ object CarProbe {
         val i = Int::class.javaPrimitiveType
         val get = fn.javaClass.getMethod("getFunctionValue", i)
         val getZ = try { fn.javaClass.getMethod("getFunctionValue", i, i) } catch (_: Throwable) { null }
-        val ids = intArrayOf(0x10030100, 0x10030300, 0x10030200, 0x10010300, 0x10010200, 0x10070100)
-        val zones = intArrayOf(0x80000000.toInt(), 1, 2, 4, 8)
+        val zones = intArrayOf(0x80000000.toInt(), 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80, 3, 0xC)
+        // Brute-force the A/C id range (0x10GGFF00 style ids): keep every id that answers a plain or zoned read, so the rear-row switch is found whatever it is called.
+        val idList = ArrayList<Int>()
+        for (g in 0..0x20) for (f in 0..0x10) {
+            val id = 0x10000000 or (g shl 16) or (f shl 8)
+            var ok = try { get.invoke(fn, id) != null } catch (_: Throwable) { false }
+            if (!ok) for (z in zones) if (try { getZ?.invoke(fn, id, z) != null } catch (_: Throwable) { false }) { ok = true; break }
+            if (ok) idList.add(id)
+        }
+        val ids = idList.toIntArray()
         fun note(m: String) { val line = "hvacpoll: $m"; Logger.log(ctx, line); synchronized(keep) { keep.append(line).append('\n') }; upload(ctx) }
         Thread {
             val last = HashMap<String, Int>()
@@ -152,7 +160,7 @@ object CarProbe {
                             if (v != null) last[key] = v
                         }
                     }
-                    if (first) { first = false; note("started:$sb") }
+                    if (first) { first = false; note("started ${ids.size} ids:$sb") }
                 } catch (e: Throwable) { note("error ${e.javaClass.simpleName}") }
                 Thread.sleep(300)
             }

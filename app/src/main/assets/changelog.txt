@@ -1,3 +1,8 @@
+0.120.0
+- New: Air conditioner card > Second row A/C at start (Keep / Always on / Always off). The car sometimes switches the second row off by itself after the car starts, so the choice is re-applied for a minute after ignition.
+- New: Floating windows > Left / Right: enlarged window uses my own spot. While the blinker is on, drag the enlarged window where you want it; it remembers the spot for each side. Dragging it no longer moves the window's normal place.
+- Fix: a floating arc label wider than the screen no longer crashes the app.
+
 0.119.0
 - New: rev bar styles. Settings > HUD > Rev bar has 10 styles (Centre-out, Shift lights, Wedge, Laser line, Stepped blocks, Type R, Tacho blocks and the old three) and 26 colour sets (F1, Ferrari, Lamborghini, McLaren, Porsche, Bugatti, Civic Type R, NSX, Toyota GR, Supra and more).
 - New: Position > Custom (free). Drag the bar anywhere on the HUD pad and resize it from a corner dot or by pinching. Set Length, Vertical, and which edge the segments stick to. The bar stays inside the windshield area.
