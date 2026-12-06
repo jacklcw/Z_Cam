@@ -7,6 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
 import android.view.WindowManager
 import android.widget.LinearLayout
 
@@ -22,6 +25,11 @@ object MediaDock {
     private var bar: BubbleRow.DragBar? = null
     private var playBtn: IconButton? = null
     private var inset = -1
+    private var infoBox: View? = null
+    private var artIv: android.widget.ImageView? = null
+    private var titleTv: android.widget.TextView? = null
+    private var subTv: android.widget.TextView? = null
+    private var appChip: android.widget.TextView? = null
     private val poll = object : Runnable {
         override fun run() { val c = app ?: return; refresh(c); main.postDelayed(this, 3000L) }
     }
@@ -31,6 +39,8 @@ object MediaDock {
         app = ctx   // the service, like the minimize dock (its window and screen size)
         PhoneMusic.onState = { on -> playBtn?.on = on }
         PhoneMusic.watch(ctx)
+        PhoneLink.onChange = { update() }
+        PhoneLink.start(ctx)
         main.post(poll)
     }
 
@@ -41,6 +51,8 @@ object MediaDock {
         PhoneMusic.onState = null
         PhoneMusic.unwatch()
         PhoneMusic.disconnect()
+        PhoneLink.onChange = null
+        PhoneLink.stop()
         remove(c)
     }
 
@@ -56,7 +68,7 @@ object MediaDock {
 
     private fun remove(c: Context) {
         val b = bar ?: return
-        bar = null; playBtn = null
+        bar = null; playBtn = null; infoBox = null
         try { c.getSystemService(WindowManager::class.java).removeView(b) } catch (_: Throwable) {}
     }
 
@@ -74,6 +86,15 @@ object MediaDock {
             on = PhoneMusic.playing(c)
             setOnClickListener { PhoneMusic.toggle(c) }   // the icon follows the phone's real state (PhoneMusic.onState), not the tap
         }
+        val info = LinearLayout(c).apply { orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE }
+        val iv = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = GradientDrawable().apply { setColor(0xFF2C2C2E.toInt()); cornerRadius = dp(18).toFloat() }; clipToOutline = true; outlineProvider = android.view.ViewOutlineProvider.BACKGROUND }
+        info.addView(iv, LinearLayout.LayoutParams(dp(72), dp(72)))
+        val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        val tt = TextView(c).apply { setTextColor(0xFFF5F5F7.toInt()); textSize = 20f; typeface = ZFont.semi; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(if (vertical) 140 else 300) }
+        val st = TextView(c).apply { setTextColor(0xFF9A9AA0.toInt()); textSize = 16f; typeface = ZFont.reg; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(if (vertical) 140 else 300) }
+        tx.addView(tt); tx.addView(st)
+        info.addView(tx, LinearLayout.LayoutParams(-2, -2).apply { if (vertical) topMargin = dp(8) else marginStart = dp(14) })
+        b.addView(info, LinearLayout.LayoutParams(-2, -2).apply { if (vertical) bottomMargin = dp(10) else marginEnd = dp(14) })
         val buttons = listOf(
             IconButton(c, IconButton.Kind.PREV).apply { setOnClickListener { PhoneMusic.prev(c) } },
             play,
@@ -82,6 +103,13 @@ object MediaDock {
             ib.background = GradientDrawable().apply { setColor(0xFF2C2C2E.toInt()); cornerRadius = dp(34).toFloat() }
             b.addView(ib, LinearLayout.LayoutParams(dp(96), dp(72)).apply { if (i > 0) { if (vertical) topMargin = dp(10) else marginStart = dp(10) } })
         }
+        val chip = TextView(c).apply {
+            setTextColor(0xFFA3E635.toInt()); textSize = 18f; typeface = ZFont.semi; gravity = Gravity.CENTER; isSingleLine = true; visibility = View.GONE
+            maxWidth = dp(180); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(16), 0, dp(16), 0)
+            background = GradientDrawable().apply { setColor(0xFF2C2C2E.toInt()); cornerRadius = dp(34).toFloat() }
+            setOnClickListener { nextPlayer() }
+        }
+        b.addView(chip, LinearLayout.LayoutParams(-2, dp(72)).apply { if (vertical) topMargin = dp(10) else marginStart = dp(10) })
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -91,8 +119,37 @@ object MediaDock {
             }
         try {
             c.getSystemService(WindowManager::class.java).addView(b, lp); bar = b; playBtn = play
+            infoBox = info; artIv = iv; titleTv = tt; subTv = st; appChip = chip; update()
             FloatMaster.raise()   // the floating button stays on top
         } catch (e: Throwable) { Logger.log(c, "mediadock: failed ${e.message ?: ""}") }
+    }
+
+    private fun mmss(ms: Long) = (ms / 1000).let { "%d:%02d".format(it / 60, it % 60) }
+
+    /** Fills the song, artist, cover and player chip from the phone's Orbit link; hidden while it isn't connected. */
+    private fun update() {
+        val box = infoBox ?: return
+        val i = PhoneLink.info
+        if (i == null) { box.visibility = View.GONE; appChip?.visibility = View.GONE; return }
+        val cur = i.apps.firstOrNull { it.pkg == i.cur } ?: i.apps.firstOrNull()
+        if (cur == null) { box.visibility = View.GONE; appChip?.visibility = View.GONE; return }
+        box.visibility = View.VISIBLE
+        titleTv?.text = cur.title.ifBlank { cur.name }
+        titleTv?.maxLines = 1
+        subTv?.text = listOf(cur.artist, if (i.dur > 0) mmss(i.pos) + " / " + mmss(i.dur) else "").filter { it.isNotBlank() }.joinToString("  ")
+        artIv?.setImageBitmap(PhoneLink.art)
+        appChip?.let { ch ->
+            ch.visibility = View.VISIBLE
+            ch.text = if (i.apps.size > 1) cur.name + "  " + (i.apps.indexOf(cur) + 1) + "/" + i.apps.size else cur.name
+        }
+    }
+
+    /** Switches the phone to its next player (the chip). */
+    private fun nextPlayer() {
+        val i = PhoneLink.info ?: return
+        if (i.apps.size < 2) return
+        val k = i.apps.indexOfFirst { it.pkg == i.cur }
+        PhoneLink.pick(i.apps[(k + 1) % i.apps.size].pkg)
     }
 
     private fun move(c: Context, dx: Float, dy: Float) {

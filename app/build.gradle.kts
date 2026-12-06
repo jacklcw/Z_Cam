@@ -11,8 +11,8 @@ android {
         applicationId = "com.zeekr.sentrycam"
         minSdk = 29
         targetSdk = 34
-        versionCode = 208
-        versionName = "0.120.0"
+        versionCode = 216
+        versionName = "0.121.0"
     }
     buildTypes {
         release {

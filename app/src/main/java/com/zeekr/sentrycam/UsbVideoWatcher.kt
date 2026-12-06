@@ -265,6 +265,10 @@ class UsbVideoWatcher(private val ctx: Context) {
             }
         } catch (e: Throwable) { log("Requested upload: query for $name failed: ${e.message}"); return }
         if (mediaId < 0) { log("Requested upload: $name not found on USB storage (removed?)."); return }
+        // MediaStore's SIZE can be stale (indexed while the car was still recording): use the file's real length.
+        try {
+            ctx.contentResolver.openFileDescriptor(Uri.withAppendedPath(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, mediaId.toString()), "r")?.use { if (it.statSize > 0) size = it.statSize }
+        } catch (_: Throwable) {}
         try {
             runRequested(base, token, name, size) { id, have, onRetry -> uploadMedia(base, token, mediaId, id, have, onRetry) }
         } catch (e: Throwable) { log("Requested upload threw for $name: ${e.message}") }

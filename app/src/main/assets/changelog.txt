@@ -1,3 +1,7 @@
+0.121.0
+- New: the phone media bar shows the song, artist, time and cover, and a player chip that switches the phone to its next player (YouTube, Spotify...). Needs the Orbit app on the phone with Car > Share now playing with the car on (Bluetooth only, no relay). Without Orbit the bar keeps the simple buttons.
+- BETA: untested in car. Fix: requested Sentry clip download showed a wrong total size (like 44 of 12 MB).
+
 0.120.0
 - New: Air conditioner card > Second row A/C at start (Keep / Always on / Always off). The car sometimes switches the second row off by itself after the car starts, so the choice is re-applied for a minute after ignition.
 - New: Floating windows > Left / Right: enlarged window uses my own spot. While the blinker is on, drag the enlarged window where you want it; it remembers the spot for each side. Dragging it no longer moves the window's normal place.
