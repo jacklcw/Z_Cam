@@ -39,6 +39,11 @@ public final class WelcomeSound {
 
     private static void play(Context context, boolean hold) {
         final Context app = context.getApplicationContext();
+        String chosen = app.getSharedPreferences("cfg", Context.MODE_PRIVATE).getString("welcomeStyle", "typer");
+        if (chosen.startsWith("u_") || chosen.startsWith("ev_")) {   // a tone instead of an engine: plays once, never held
+            LockSound.playStyle(app, chosen);
+            return;
+        }
         if (busy) {
             return;
         }

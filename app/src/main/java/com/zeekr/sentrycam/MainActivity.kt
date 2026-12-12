@@ -1296,30 +1296,30 @@ class MainActivity : AppCompatActivity() {
         heading("Speakers")
         chips("engOut", listOf("cabin", "outside"), listOf("Cabin", "Outside"), 2)
         hint("The engine sound style is chosen per drive mode under Driving profiles. Other music may pause for a moment when the engine sound starts.")
-        heading("Welcome sound (outside speaker)")
+        heading("Welcome / unlock sound (outside speaker)")
         chips("welcomeOn", listOf("off", "on"), listOf("Off", "Play on unlock"), 2)
         body.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         run {
-            val keys = listOf("typer", "american", "prototype", "turbo4")
-            val names = listOf("Civic Type R", "American V8", "Prototype V8", "Turbo four")
+            val keys = listOf("typer", "american", "prototype", "turbo4", "u_down", "u_rise3", "u_bell", "u_sweepdown", "u_horn", "u_greet", "ev_a_unlock", "ev_b_unlock", "ev_c_unlock")
+            val names = listOf("Civic Type R", "American V8", "Prototype V8", "Turbo four", "Tone: high-low beeps", "Tone: rising triple", "Tone: bell", "Tone: falling sweep", "Tone: horn", "Tone: greeting", "EV: Inverter", "EV: Pulse", "EV: Charge-up")
             body.addView(Button(this).apply {
                 tag = "btn2"; isAllCaps = false
                 fun cur() = keys.indexOf(p.getString("welcomeStyle", "typer")).coerceAtLeast(0)
                 fun show() { text = "Sound: " + names[cur()] }
                 show()
-                setOnClickListener { ZDialog.choose(this@MainActivity, "Welcome sound", names, cur()) { i -> p.edit().putString("welcomeStyle", keys[i]).apply(); show() } }
+                setOnClickListener { ZDialog.choose(this@MainActivity, "Welcome sound", names, cur()) { i -> p.edit().putString("welcomeStyle", keys[i]).apply(); if (keys[i].startsWith("ev_")) p.edit().putString("lockStyle", keys[i].replace("_unlock", "_lock")).apply(); show(); if (keys[i].startsWith("u_") || keys[i].startsWith("ev_")) com.zeekr.sentrycam.sound.WelcomeSound.play(this@MainActivity) } }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         body.addView(Button(this).apply {
             tag = "btn2"; text = "Play welcome sound"; isAllCaps = false
             setOnClickListener { com.zeekr.sentrycam.sound.WelcomeSound.play(this@MainActivity) }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-        hint("Engine start, one rev and shut down on the outside speaker when the car is unlocked. Uses the outside volume below.")
+        hint("Engine sound (idles until you sit down) or a tone, on the outside speaker when the car is unlocked. Uses the outside volume below.")
         heading("Lock sound (outside speaker)")
         chips("lockOn", listOf("off", "on"), listOf("Off", "Chirp on lock"), 2)
         run {
-            val keys = listOf("chirp", "single", "triple", "fob", "chime", "horn", "sweep")
-            val names = listOf("Double chirp", "Single beep", "Triple beep", "Key fob (low-high)", "Soft chime", "Horn honk", "Rising sweep")
+            val keys = listOf("chirp", "single", "triple", "fob", "chime", "horn", "sweep", "ev_a_lock", "ev_b_lock", "ev_c_lock")
+            val names = listOf("Double chirp", "Single beep", "Triple beep", "Key fob (low-high)", "Soft chime", "Horn honk", "Rising sweep", "EV: Inverter", "EV: Pulse", "EV: Charge-up")
             body.addView(Button(this).apply {
                 tag = "btn2"; isAllCaps = false
                 fun cur() = keys.indexOf(p.getString("lockStyle", "chirp")).coerceAtLeast(0)

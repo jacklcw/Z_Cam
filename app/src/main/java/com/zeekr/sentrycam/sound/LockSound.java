@@ -15,6 +15,12 @@ public final class LockSound {
             case "fob": return new float[][]{{1800, 1800, 0.10f, 0.07f, 0, 0}, {2800, 2800, 0.12f, 0f, 0, 0}};
             case "chime": return new float[][]{{1047, 1047, 0.22f, 0.02f, 1, 0}, {1568, 1568, 0.22f, 0.02f, 1, 0}, {2093, 2093, 0.40f, 0f, 1, 0}};
             case "horn": return new float[][]{{420, 420, 0.12f, 0.10f, 0, 1}, {420, 420, 0.12f, 0f, 0, 1}};
+            case "u_down": return new float[][]{{2800, 2800, 0.10f, 0.07f, 0, 0}, {1800, 1800, 0.14f, 0f, 0, 0}};
+            case "u_rise3": return new float[][]{{1800, 1800, 0.07f, 0.05f, 0, 0}, {2300, 2300, 0.07f, 0.05f, 0, 0}, {2900, 2900, 0.12f, 0f, 0, 0}};
+            case "u_bell": return new float[][]{{1760, 1760, 0.45f, 0.05f, 1, 0}, {2349, 2349, 0.70f, 0f, 1, 0}};
+            case "u_sweepdown": return new float[][]{{3500, 1500, 0.30f, 0f, 0, 0}};
+            case "u_horn": return new float[][]{{520, 520, 0.40f, 0f, 0, 1}};
+            case "u_greet": return new float[][]{{2000, 2000, 0.18f, 0.06f, 0, 0}, {2000, 2000, 0.07f, 0.06f, 0, 0}, {2600, 2600, 0.28f, 0f, 0, 0}};
             case "sweep": return new float[][]{{1500, 3500, 0.25f, 0f, 0, 0}};
             default: return new float[][]{{2400, 2400, 0.09f, 0.07f, 0, 0}, {3000, 3000, 0.09f, 0f, 0, 0}};
         }
@@ -26,6 +32,11 @@ public final class LockSound {
     }
 
     public static void play(Context context) {
+        playStyle(context, null);
+    }
+
+    /** Plays a given style key (the unlock sounds, "u_..."); null = the chosen lock style. */
+    public static void playStyle(Context context, String style) {
         if (busy) {
             return;
         }
@@ -33,7 +44,7 @@ public final class LockSound {
         final Context app = context.getApplicationContext();
         new Thread(() -> {
             try {
-                render(app);
+                render(app, style);
             } catch (Throwable e) {
                 Shim.log("locksound: " + e.getClass().getSimpleName() + " " + e.getMessage());
             } finally {
@@ -42,7 +53,34 @@ public final class LockSound {
         }, "locksound").start();
     }
 
-    private static void render(Context app) {
+    /** Reads a 16-bit stereo 44.1 kHz WAV asset into interleaved floats at the output rate, plus a short silent tail. */
+    private static float[] loadWav(Context app, String asset, int rate, float gain) {
+        try (java.io.InputStream in = app.getAssets().open(asset)) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int r;
+            while ((r = in.read(b)) > 0) bo.write(b, 0, r);
+            byte[] d = bo.toByteArray();
+            int n = (d.length - 44) / 4;
+            int outN = (int) ((long) n * rate / 44100) + rate / 10;
+            float[] o = new float[2 * outN];
+            for (int i = 0; i < outN - rate / 10; i++) {
+                double src = (double) i * 44100 / rate;
+                int i0 = Math.min((int) src, n - 1), i1 = Math.min(i0 + 1, n - 1);
+                float f = (float) (src - i0);
+                for (int ch = 0; ch < 2; ch++) {
+                    float a = (short) ((d[44 + 4 * i0 + 2 * ch] & 0xff) | (d[45 + 4 * i0 + 2 * ch] << 8)) / 32768f;
+                    float c = (short) ((d[44 + 4 * i1 + 2 * ch] & 0xff) | (d[45 + 4 * i1 + 2 * ch] << 8)) / 32768f;
+                    o[2 * i + ch] = Math.max(-0.95f, Math.min(0.95f, (a + (c - a) * f) * gain));
+                }
+            }
+            return o;
+        } catch (java.io.IOException e) {
+            return new float[2 * (rate / 10)];
+        }
+    }
+
+    private static void render(Context app, String style) {
         Shim.app = app;
         for (int i = 0; i < 40 && WelcomeSound.isPlaying(); i++) {   // a welcome engine winds down on lock; chirp after it
             try { Thread.sleep(100); } catch (InterruptedException e) { return; }
@@ -54,11 +92,16 @@ public final class LockSound {
         SoundOutput out = SoundOutput.open(app, CarSpeakers.exteriorAddress(c.getDriveSoundExteriorRoute()), 60, usage, true);
         try {
             int rate = SoundOutput.RATE;
-            float[][] ns = notes(p.getString("lockStyle", "chirp"));
+            String st = style != null ? style : p.getString("lockStyle", "chirp");
+            float[][] ns = st.startsWith("ev_") ? new float[0][] : notes(st);
             int edge = Math.round(EDGE_SEC * rate);
             int total = rate / 10;
             for (float[] n : ns) total += Math.round((n[2] + n[3]) * rate);
             float[] lr = new float[2 * total];
+            if (st.startsWith("ev_")) {
+                lr = loadWav(app, "ev/" + st.substring(3) + ".wav", rate, amp / 0.15f);
+                total = lr.length / 2;
+            }
             int pos = 0;
             for (float[] n : ns) {
                 int len = Math.round(n[2] * rate);
