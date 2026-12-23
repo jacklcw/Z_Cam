@@ -1,3 +1,7 @@
+0.134.0 (BETA)
+- BETA: untested build.
+- Removed: screen cast (Orbit does this). Versions 0.127.0 to 0.133.0 had it; skip them.
+
 0.126.0
 - Change: picking an EV Welcome / unlock sound also sets the matching reverse EV sound as the lock sound.
 
