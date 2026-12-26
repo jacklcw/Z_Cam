@@ -248,6 +248,7 @@ object DriveProfile {
         }
         try { acTick(ctx, p, ignOn, lastIgn != -1 && lastIgn !in IGN_ON && ignOn) } catch (e: Throwable) { log(ctx, "circ ${e.javaClass.simpleName} ${e.message}") }
         try { rearTick(ctx, p, ignOn, lastIgn != -1 && lastIgn !in IGN_ON && ignOn) } catch (e: Throwable) { log(ctx, "rearac ${e.javaClass.simpleName} ${e.message}") }
+        try { shadeTick(ctx, p, ignOn, lastIgn != -1 && lastIgn !in IGN_ON && ignOn) } catch (e: Throwable) { log(ctx, "shade ${e.javaClass.simpleName} ${e.message}") }
         lastIgn = ign
         if (mode > 0 && mode != lastMode && MODES.any { it.first == mode }) {
             log(ctx, "drive mode 0x${hex(mode)}")
@@ -344,6 +345,44 @@ object DriveProfile {
         val ok = try { fn!!.javaClass.getMethod("setFunctionValue", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(fn, FUNC_REAR_AC, ZONE_ROW2, want) } catch (e: Throwable) { "err:" + (e.cause ?: e).javaClass.simpleName + " " + (e.cause ?: e).message }
         Thread.sleep(150)
         log(ctx, "rearocc: rear ${if (now_) "occupied" else "empty"}, A/C $cur -> $want returned $ok, now ${readZ(FUNC_REAR_AC, ZONE_ROW2)}")
+    }
+
+    /** Sunshade under the glass roof (IVehicle SETTING_FUNC_WINDOW_CLOSE_SUNCURTAIN, zone 0x8): position 1 closed .. 26 fully open.
+     *  Ids from ZeekCommand by nagy592 (MIT). */
+    private const val FUNC_SHADE = 0x20080100
+    private const val ZONE_SHADE = 0x8
+    private var shadeAt = 0L
+    private val SHADE_RULE = Regex("""(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})=(\d{1,3})""")
+
+    /** "shadeRules": up to 4 "HH:MM-HH:MM=percent" joined by ';' as (from minute, to minute, percent). A window may run past midnight; from = to means all day. */
+    fun shadeRules(s: String?): List<Triple<Int, Int, Int>> = (s ?: "").split(';').mapNotNull { r ->
+        SHADE_RULE.matchEntire(r.trim())?.destructured?.let { (a, b, c, d, e) ->
+            Triple((a.toInt() * 60 + b.toInt()) % 1440, (c.toInt() * 60 + d.toInt()) % 1440, e.toInt().coerceIn(0, 100)) }
+    }.take(4)
+
+    /** The percent of the first rule whose window holds [min] (minute of the day), or null. */
+    fun shadeFor(rules: List<Triple<Int, Int, Int>>, min: Int): Int? =
+        rules.firstOrNull { (f, t, _) -> if (f == t) true else if (f < t) min in f until t else min >= f || min < t }?.third
+
+    /** Sunshade at start: 4 s after ignition-on, move the shade to the percent of the time window it is now (only in P, written only on a difference). */
+    private fun shadeTick(ctx: Context, p: android.content.SharedPreferences, ignOn: Boolean, edgeOn: Boolean) {
+        val rules = shadeRules(p.getString("shadeRules", ""))
+        if (rules.isEmpty()) { shadeAt = 0L; return }
+        val now = System.currentTimeMillis()
+        if (edgeOn) shadeAt = now + 4000
+        if (shadeAt == 0L || now < shadeAt) return
+        shadeAt = 0L
+        if (!ignOn) return
+        val cal = java.util.Calendar.getInstance()
+        val pct = shadeFor(rules, cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)) ?: run { log(ctx, "shade: no rule for this time"); return }
+        if (CampGuard.inPark(ctx) == false) { log(ctx, "shade: not in P, left alone"); return }
+        if (!connect(ctx)) return
+        val cur = readZ(FUNC_SHADE, ZONE_SHADE)
+        if (cur == null || cur !in 0..30) { log(ctx, "shade: car does not report the sunshade ($cur)"); return }
+        val want = 1 + Math.round(pct * 25 / 100f)
+        if (Math.abs(cur - want) <= 1) { log(ctx, "shade: already at $cur for $pct%"); return }
+        val ok = try { fn!!.javaClass.getMethod("setFunctionValue", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(fn, FUNC_SHADE, ZONE_SHADE, want) } catch (e: Throwable) { "err:" + (e.cause ?: e).javaClass.simpleName + " " + (e.cause ?: e).message }
+        log(ctx, "shade: $pct% ($cur -> $want) returned $ok")
     }
 
     /** Fast loop (4 times a second): while the car regenerates and the mode has "Change the ambient colour while regen braking" ticked, show the braking colour; restore afterwards. */

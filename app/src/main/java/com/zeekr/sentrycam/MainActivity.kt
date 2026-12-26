@@ -344,6 +344,38 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { ZDialog.choose(this@MainActivity, "Second row A/C at start", rn, rv.indexOf(p.getString("acRear", "0")).coerceAtLeast(0)) { i -> p.edit().putString("acRear", rv[i]).apply(); showR(this); syncService() } }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * ZScale.density(context)).toInt() })
         }
+        findViewById<LinearLayout>(R.id.shadeBody).apply {
+            val times = (0 until 48).map { String.format("%02d:%02d", it / 2, it % 2 * 30) }
+            val pcts = (0..10).map { it * 10 }
+            fun pctName(v: Int) = if (v == 0) "Closed" else if (v == 100) "Fully open" else "$v% open"
+            fun hm(m: Int) = String.format("%02d:%02d", m / 60, m % 60)
+            fun rules() = DriveProfile.shadeRules(p.getString("shadeRules", ""))
+            fun save(r: List<Triple<Int, Int, Int>>) { p.edit().putString("shadeRules", r.joinToString(";") { "${hm(it.first)}-${hm(it.second)}=${it.third}" }).apply(); syncService() }
+            val btns = ArrayList<Button>()
+            fun showAll() { val r = rules(); btns.forEachIndexed { i, b -> b.text = "Rule ${i + 1}: " + (r.getOrNull(i)?.let { "${hm(it.first)} to ${hm(it.second)}, ${pctName(it.third)}" } ?: "not set") } }
+            addView(TextView(context).apply { tag = "m"; textSize = 13f; text = "Moves the sunshade when the car is switched on, by time of day. The first rule that matches the time is used; no match leaves it alone. Only in P." })
+            for (i in 0 until 4) addView(Button(context).apply {
+                tag = "seg"; isAllCaps = false; btns.add(this)
+                setOnClickListener {
+                    val r = rules(); val cur = r.getOrNull(i)
+                    val fromNames = (if (cur != null) listOf("Clear this rule") else emptyList()) + times.map { "From $it" }
+                    ZDialog.choose(this@MainActivity, "Rule ${i + 1}: from", fromNames, cur?.let { times.indexOf(hm(it.first)) + 1 } ?: -1) { fi ->
+                        if (cur != null && fi == 0) { save(r.filterIndexed { j, _ -> j != i }); showAll(); return@choose }
+                        val from = (fi - (if (cur != null) 1 else 0)) * 30
+                        ZDialog.choose(this@MainActivity, "Rule ${i + 1}: until", times.map { "Until $it" }, cur?.let { times.indexOf(hm(it.second)) } ?: -1) { ti ->
+                            ZDialog.choose(this@MainActivity, "Rule ${i + 1}: sunshade", pcts.map { pctName(it) }, cur?.let { pcts.indexOf(it.third) } ?: -1) { pi ->
+                                val nr = r.toMutableList(); val t = Triple(from, ti * 30, pcts[pi])
+                                if (i < nr.size) nr[i] = t else nr.add(t)
+                                save(nr); showAll()
+                            }
+                        }
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * ZScale.density(context)).toInt() })
+            showAll()
+            shadeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == "shadeRules") runOnUiThread { showAll() } }
+            p.registerOnSharedPreferenceChangeListener(shadeListener)
+        }
         buildTripCard { syncService() }
         buildMascotCard { syncService() }
         findViewById<SeekBar>(R.id.flHdr).apply {
@@ -819,6 +851,7 @@ class MainActivity : AppCompatActivity() {
     private val pfRefresh = ArrayList<() -> Unit>()
     private var feelListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null   // prefs only hold it weakly
     private var acListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null   // Air conditioner card follows a change from ZDash
+    private var shadeListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null   // Sunshade card follows a change from ZDash
     /** Mascot card: the pixel pet that roams the screen (see Mascot). Every control writes an "mc*" pref and re-sends the start intent. */
     private fun buildMascotCard(sync: () -> Unit) {
         val body = findViewById<LinearLayout>(R.id.mcBody)
@@ -1392,7 +1425,7 @@ class MainActivity : AppCompatActivity() {
     private val cards = ArrayList<Triple<LinearLayout, TextView, String>>()
     private fun openSet(): MutableSet<String> = (p.getString("openSections", null) ?: "Driving profiles").split("|").filter { it.isNotEmpty() }.toMutableSet()
     private val SECTION_ICONS = mapOf("Relay" to R.drawable.ic_sec_relay, "Cameras" to R.drawable.ic_sec_camera, "Backup" to R.drawable.ic_sec_backup,
-        "Driving profiles" to R.drawable.ic_sec_profile, "Engine sound" to R.drawable.ic_sec_engine, "HUD" to R.drawable.ic_sec_blind, "Camping mode" to R.drawable.ic_sec_camp, "Air conditioner" to R.drawable.ic_sec_ac,
+        "Driving profiles" to R.drawable.ic_sec_profile, "Engine sound" to R.drawable.ic_sec_engine, "HUD" to R.drawable.ic_sec_blind, "Camping mode" to R.drawable.ic_sec_camp, "Air conditioner" to R.drawable.ic_sec_ac, "Sunshade" to R.drawable.ic_sec_shade,
         "360° live view" to R.drawable.ic_sec_live, "Web view" to R.drawable.ic_sec_web, "Floating windows" to R.drawable.ic_sec_float, "Trip widget" to R.drawable.ic_sec_trip, "Zed" to R.drawable.ic_sec_mascot, "Snapshot (works with ZDash)" to R.drawable.ic_sec_sentry)
     private val SIDE_BUTTONS = mapOf(R.id.checkUpdate to R.drawable.ic_btn_update, R.id.applyDefaults to R.drawable.ic_btn_reset, R.id.layoutSets to R.drawable.ic_btn_layout, R.id.backupCard to R.drawable.ic_sec_backup, R.id.dataUsage to R.drawable.ic_btn_data,
         R.id.viewLog to R.drawable.ic_btn_log, R.id.whatsNew to R.drawable.ic_btn_whatsnew, R.id.unlink to R.drawable.ic_btn_unlink, R.id.restartApp to R.drawable.ic_btn_restart, R.id.credits to R.drawable.ic_btn_credits, R.id.resetAll to R.drawable.ic_btn_reset)
@@ -1431,6 +1464,7 @@ class MainActivity : AppCompatActivity() {
         "Driving profiles" to "sound, light, regen per drive mode",
         "Camping mode" to "auto-off when the car is empty",
         "Air conditioner" to "air circulation at start",
+        "Sunshade" to "opening by time of day at start",
         "Engine sound" to "simulated engine, volume, style",
         "HUD" to "rev bar, side camera, turn arrow",
         "360\u00b0 live view" to "tune the four camera pictures",
@@ -1530,7 +1564,7 @@ class MainActivity : AppCompatActivity() {
         k == "webBookmarks" || k == "webHistory" || k == "webTabs" || k == "webTabsDesk" || k == "webTabIdx" || k == "webUrl" -> "webdata"
         k.startsWith("web") -> "web"
         k.startsWith("eng") || k.startsWith("welcome") || k.startsWith("lock") -> "eng"
-        k.startsWith("pf") || k == "acCirc" || k == "acLast" || k == "acRear" -> "pf"
+        k.startsWith("pf") || k == "acCirc" || k == "acLast" || k == "acRear" || k == "shadeRules" -> "pf"
         k.startsWith("tw") -> "tw"
         k.startsWith("mc") -> "mc"
         k.startsWith("rev") -> "rev"

@@ -144,7 +144,7 @@ class CamService : Service() {
             return
         }
         CampGuard.sync(this, false); WelcomeWatch.sync(this, false)
-        DriveProfile.sync(this, getSharedPreferences("cfg", MODE_PRIVATE).let { it.getBoolean("pfOn", false) || it.getBoolean("mmOn", false) || (it.getString("acCirc", "0") ?: "0") != "0" || (it.getString("acRear", "0") ?: "0") != "0" }); syncBlindSpot(); syncRevBar(); syncWebHud(); syncFloatCam(); syncTripWidget(); syncSpeedLimit(); syncPark(); Mascot.sync(this)
+        DriveProfile.sync(this, getSharedPreferences("cfg", MODE_PRIVATE).let { it.getBoolean("pfOn", false) || it.getBoolean("mmOn", false) || (it.getString("acCirc", "0") ?: "0") != "0" || (it.getString("acRear", "0") ?: "0") != "0" || !it.getString("shadeRules", "").isNullOrEmpty() }); syncBlindSpot(); syncRevBar(); syncWebHud(); syncFloatCam(); syncTripWidget(); syncSpeedLimit(); syncPark(); Mascot.sync(this)
         try { com.zeekr.sentrycam.sound.DriveSound.refresh(this) } catch (e: Throwable) { Logger.log(this, "enginesound: ${e.javaClass.simpleName} ${e.message ?: ""}") }
     }
 
@@ -410,7 +410,7 @@ class CamService : Service() {
                     if (Net.postJson("$base/cam/parked", token, body) != null) { lastParkSent = pk; lastCampSent = camNow; lastSeatSent = seatNow; lastGearSent = gearNow; lastParkAt = pkNow }
                 }
                 val cams = (p.getString("cams", "2") ?: "2").split(",").filter { it.isNotBlank() }
-                val cmd = Net.get("$base/cam/cmd?v=$myVer&ac=${getSharedPreferences("cfg", MODE_PRIVATE).getLong("acApplied", 0L)}&acNow=${try { DriveProfile.circNow(this) } catch (_: Throwable) { 0 }}", token)
+                val cmd = Net.get("$base/cam/cmd?v=$myVer&ac=${getSharedPreferences("cfg", MODE_PRIVATE).getLong("acApplied", 0L)}&sh=${getSharedPreferences("cfg", MODE_PRIVATE).getLong("shadeApplied", 0L)}&acNow=${try { DriveProfile.circNow(this) } catch (_: Throwable) { 0 }}", token)
                 // Self-healing: a null result means the poll itself failed (timeout/DNS/refused),
                 // not just an empty response. If that's been going on for a while, the control
                 // socket may be a zombie too (connected but not actually reachable) -- rebuild it
@@ -581,7 +581,7 @@ class CamService : Service() {
             controlWs = controlClient.newWebSocket(req, object : WebSocketListener() {
                 override fun onOpen(ws: WebSocket, r: okhttp3.Response) {
                     try {
-                        val cmd = Net.get("$base/cam/cmd?v=$myVer&ac=${getSharedPreferences("cfg", MODE_PRIVATE).getLong("acApplied", 0L)}&acNow=${try { DriveProfile.circNow(this@CamService) } catch (_: Throwable) { 0 }}", token)
+                        val cmd = Net.get("$base/cam/cmd?v=$myVer&ac=${getSharedPreferences("cfg", MODE_PRIVATE).getLong("acApplied", 0L)}&sh=${getSharedPreferences("cfg", MODE_PRIVATE).getLong("shadeApplied", 0L)}&acNow=${try { DriveProfile.circNow(this@CamService) } catch (_: Throwable) { 0 }}", token)
                         val until = cmd?.optLong("streamUntilMs", 0L) ?: 0L
                         if (until > System.currentTimeMillis()) { val c = firstCam(); if (c != null) startStreaming(base, token, c) }
                     } catch (_: Throwable) {}
@@ -774,6 +774,19 @@ class CamService : Service() {
                 val res = Net.postJson("$base/cam/acset", token, JSONObject().put("circ", aL))
                 val ms = res?.optLong("acMs", 0L) ?: 0L
                 if (ms > 0L) p.edit().putLong("acApplied", ms).apply()
+            }
+            // Sunshade at start, same two-way sync (shadeMs = time of the last change); skipped on a relay that does not know it yet.
+            if (cmd.has("shade")) {
+                val sMs = cmd.optLong("shadeMs", 0L); val sR = cmd.optString("shade", "")
+                val sL = p.getString("shadeRules", "") ?: ""
+                if (sMs > p.getLong("shadeApplied", 0L)) {
+                    p.edit().putString("shadeRules", sR).putLong("shadeApplied", sMs).apply()
+                    if (sR != sL) { Logger.log(this, "shade: rules from dashboard: $sR"); mainH.post { syncCameraFeatures() } }
+                } else if (sL != sR) {
+                    val res = Net.postJson("$base/cam/shadeset", token, JSONObject().put("rules", sL))
+                    val ms = res?.optLong("shadeMs", 0L) ?: 0L
+                    if (ms > 0L) p.edit().putLong("shadeApplied", ms).apply()
+                }
             }
         } catch (_: Throwable) {}
     }

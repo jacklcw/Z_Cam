@@ -1,3 +1,6 @@
+0.136.1
+- New: Sunshade card: up to 4 time windows that open the sunshade to a set amount when the car is switched on (only in P). Also set from ZDash, Automations, Climate (sunshade ids from ZeekCommand by nagy592, MIT).
+
 0.135.0
 - New: Second row A/C at start can be set to When rear occupied: on when someone sits in the rear, off when it empties (seat sensor ids from ZeekCommand by nagy592, MIT).
 
