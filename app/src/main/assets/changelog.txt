@@ -1,3 +1,6 @@
+0.135.0
+- New: Second row A/C at start can be set to When rear occupied: on when someone sits in the rear, off when it empties (seat sensor ids from ZeekCommand by nagy592, MIT).
+
 0.134.0 (BETA)
 - BETA: untested build.
 - Removed: screen cast (Orbit does this). Versions 0.127.0 to 0.133.0 had it; skip them.

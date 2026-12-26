@@ -298,6 +298,7 @@ object DriveProfile {
      * after ignition-on the wanted state is re-applied whenever the car reads something else (written only on a difference).
      */
     private fun rearTick(ctx: Context, p: android.content.SharedPreferences, ignOn: Boolean, edgeOn: Boolean) {
+        if (p.getString("acRear", "0") == "3") { rearOccTick(ctx, ignOn); return }
         val want = when (p.getString("acRear", "0")) { "1" -> 1; "2" -> 0; else -> { rearUntil = 0L; return } }
         val now = System.currentTimeMillis()
         if (edgeOn) { rearFrom = now + 4000; rearUntil = now + 60_000; log(ctx, "rearac: ignition on, car reads ${readZ(FUNC_REAR_AC, ZONE_ROW2)}") }
@@ -309,6 +310,40 @@ object DriveProfile {
         val ok = try { fn!!.javaClass.getMethod("setFunctionValue", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(fn, FUNC_REAR_AC, ZONE_ROW2, want) } catch (e: Throwable) { "err:" + (e.cause ?: e).javaClass.simpleName + " " + (e.cause ?: e).message }
         Thread.sleep(150)
         log(ctx, "rearac: $cur -> $want returned $ok, now ${readZ(FUNC_REAR_AC, ZONE_ROW2)}")
+    }
+
+    /** Rear seat occupancy sensor (IVehicle SETTING_FUNC_SEAT_ROW_ODS_STS), zones rear left / middle / right; low byte 1 empty, 2 occupied.
+     *  Ids from ZeekCommand by nagy592 (MIT). */
+    private const val FUNC_ROW_ODS = 0x2D492100
+    private val REAR_SEAT_ZONES = intArrayOf(0x10, 0x80, 0x40)
+    private var occState: Boolean? = null    // debounced: true someone in the rear, false rear empty
+    private var occPending: Boolean? = null
+    private var occSince = 0L
+    private var occLastRaw = ""
+
+    /**
+     * "acRear" = 3: second row A/C on 3 s after anyone sits in the rear, off 10 s after the whole rear is empty (same debounce as ZeekCommand).
+     * Written only when the debounced state changes, so a manual switch on the car screen is left alone until occupancy changes again.
+     * An unreadable seat never counts as empty.
+     */
+    private fun rearOccTick(ctx: Context, ignOn: Boolean) {
+        if (!ignOn) { occState = null; occPending = null; return }
+        if (!connect(ctx)) return
+        val seats = REAR_SEAT_ZONES.map { z -> when ((readZ(FUNC_ROW_ODS, z) ?: -1) and 0xFF) { 1 -> false; 2 -> true; else -> null } }
+        val raw = seats.joinToString(",")
+        if (raw != occLastRaw) { occLastRaw = raw; log(ctx, "rearocc: seats L,M,R = $raw") }
+        val now_ = when { seats.any { it == true } -> true; seats.all { it == false } -> false; else -> { occPending = null; return } }
+        if (now_ == occState) { occPending = null; return }
+        val now = System.currentTimeMillis()
+        if (occPending != now_) { occPending = now_; occSince = now; return }
+        if (now - occSince < if (now_) 3000 else 10_000) return
+        occState = now_; occPending = null
+        val want = if (now_) 1 else 0
+        val cur = readZ(FUNC_REAR_AC, ZONE_ROW2)
+        if (cur == want) { log(ctx, "rearocc: rear ${if (now_) "occupied" else "empty"}, A/C already $cur"); return }
+        val ok = try { fn!!.javaClass.getMethod("setFunctionValue", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).invoke(fn, FUNC_REAR_AC, ZONE_ROW2, want) } catch (e: Throwable) { "err:" + (e.cause ?: e).javaClass.simpleName + " " + (e.cause ?: e).message }
+        Thread.sleep(150)
+        log(ctx, "rearocc: rear ${if (now_) "occupied" else "empty"}, A/C $cur -> $want returned $ok, now ${readZ(FUNC_REAR_AC, ZONE_ROW2)}")
     }
 
     /** Fast loop (4 times a second): while the car regenerates and the mode has "Change the ambient colour while regen braking" ticked, show the braking colour; restore afterwards. */

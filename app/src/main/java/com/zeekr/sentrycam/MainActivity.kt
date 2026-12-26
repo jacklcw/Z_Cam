@@ -336,9 +336,9 @@ class MainActivity : AppCompatActivity() {
                 p.registerOnSharedPreferenceChangeListener(acListener)
                 setOnClickListener { ZDialog.choose(this@MainActivity, "Circulation at start", names, vals.indexOf(p.getString("acCirc", "0")).coerceAtLeast(0)) { i -> p.edit().putString("acCirc", vals[i]).apply(); show(this); syncService() } }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * ZScale.density(context)).toInt() })
-            val rv = listOf("0", "1", "2"); val rn = listOf("Keep (the car decides)", "Always on", "Always off")
+            val rv = listOf("0", "1", "2", "3"); val rn = listOf("Keep (the car decides)", "Always on", "Always off", "When rear occupied")
             fun showR(b: Button) { b.text = "Second row A/C at start: " + rn[rv.indexOf(p.getString("acRear", "0")).coerceAtLeast(0)] }
-            addView(TextView(context).apply { tag = "m"; textSize = 13f; text = "Re-applies the second row switch for a minute after the car is switched on, because the car can turn it off by itself." }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * ZScale.density(context)).toInt() })
+            addView(TextView(context).apply { tag = "m"; textSize = 13f; text = "Re-applies the second row switch for a minute after the car is switched on, because the car can turn it off by itself. Occupied mode turns it on 3 s after someone sits in the rear and off 10 s after the rear empties." }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * ZScale.density(context)).toInt() })
             addView(Button(context).apply {
                 tag = "seg"; isAllCaps = false; showR(this)
                 setOnClickListener { ZDialog.choose(this@MainActivity, "Second row A/C at start", rn, rv.indexOf(p.getString("acRear", "0")).coerceAtLeast(0)) { i -> p.edit().putString("acRear", rv[i]).apply(); showR(this); syncService() } }
