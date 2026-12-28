@@ -60,6 +60,7 @@ class CamService : Service() {
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     private var usbVideoWatcher: UsbVideoWatcher? = null
     private var blindSpot: BlindSpotHud? = null
+    private var blindSpot2: BlindSpotHud? = null
     private var webHud: WebHud? = null
     private var revBar: RevBar? = null
     private var floatCam: FloatCam? = null
@@ -137,6 +138,7 @@ class CamService : Service() {
         if (safeMode()) {
             DriveProfile.sync(this, false)
             blindSpot?.stop(); blindSpot = null
+            blindSpot2?.stop(); blindSpot2 = null
             webHud?.stop(); webHud = null
             floatCam?.stop(); floatCam = null
             tripWidget?.stop(); tripWidget = null
@@ -312,9 +314,14 @@ class CamService : Service() {
     private fun syncBlindSpot() {
         val p = getSharedPreferences("cfg", MODE_PRIVATE)
         val on = p.getBoolean("bsHud", false) || p.getBoolean("bsSignal", true) ||
-            p.getBoolean("flLeft", false) || p.getBoolean("flRight", false)   // the floating side windows follow the blinker
+            p.getBoolean("flLeft", false) || p.getBoolean("flRight", false) ||   // the floating side windows follow the blinker
+            BlindSpotHud.pin > 0   // side cam pinned from the floating button
         if (on && blindSpot == null) blindSpot = BlindSpotHud(this).also { it.start() }
         if (!on) { blindSpot?.stop(); blindSpot = null }
+        // both side cams pinned: a second HUD window carries the right camera
+        val both = BlindSpotHud.pin == BlindSpotHud.PIN_BOTH
+        if (both && blindSpot2 == null) blindSpot2 = BlindSpotHud(this, extra = true).also { it.start() }
+        if (!both) { blindSpot2?.stop(); blindSpot2 = null }
     }
 
     // Rev bar follows the "revOn" pref; MainActivity re-sends a start intent on toggle.
@@ -373,6 +380,7 @@ class CamService : Service() {
         netCallback = null
         usbVideoWatcher?.stop(); usbVideoWatcher = null
         blindSpot?.stop(); blindSpot = null
+        blindSpot2?.stop(); blindSpot2 = null
         try { controlWs?.close(1000, "bye") } catch (_: Throwable) {}
         controlWs = null
         try { stopStreaming() } catch (_: Throwable) {}

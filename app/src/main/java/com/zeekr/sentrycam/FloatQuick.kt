@@ -30,19 +30,22 @@ object FloatQuick {
     private const val DIR = "@dir"       // not a switch either: lifting on it flips the engine sound between the cabin and the outside speaker
     private const val PA = "@pa"         // not a switch: hovering it broadcasts the microphone live to the outside speaker until the finger leaves
     private const val HUD = "@hud"       // group sectors: hovering one opens a second layer with its switches
-    private const val HCAM = "@hcam"
+    private const val HCAM = "@hcam"     // group sector: pin the left / right camera on the HUD (no blinker needed)
+    private const val PIN = "@pin"
+    private const val PIN_L = "@pinL"; private const val PIN_R = "@pinR"; private const val PIN_B = "@pinB"; private const val PIN_OFF = "@pinOff"
     private const val LIVE = "@live"
     private const val LAY = "@lay"       // group sector: hovering it opens the saved layout sets; lifting on one applies it
     private const val SET = "@set:"
     private fun isAction(key: String) = key.startsWith("@")
     private class Item(val key: String, val label: String)
     private val ITEMS = listOf(
-        Item("engOn", "Engine sound"), Item("mcOn", "Zed"), Item(VOL, "Volume"), Item(DIR, "Sound direction"), Item(PA, "Announce outside"), Item(HUD, "HUD"),
+        Item("engOn", "Engine sound"), Item("mcOn", "Zed"), Item(VOL, "Volume"), Item(DIR, "Sound direction"), Item(PA, "Announce outside"), Item(HUD, "HUD"), Item(HCAM, "Side cam"),
         Item(DRIVE, "Driving profile"),
         Item(LIVE, "Floating windows"), Item(LAY, "Layout sets"), Item("flLock", "Lock window position"),
         Item(APP, "Open Z Cam"))
     private val GROUPS = mapOf(
         HUD to listOf(Item("revOn", "Rev bar"), Item("webHudOn", "Web on HUD"), Item("bsHud", "HUD side cam"), Item("bsSignal", "Turn arrow on HUD"), Item("slOn", "Speed limit on HUD"), Item("slBeep", "Speed limit sound"), Item("slDebug", "Road info text"), Item("mmOn", "Drive mode on HUD")),
+        HCAM to listOf(Item(PIN_L, "Left camera"), Item(PIN_B, "Both cameras"), Item(PIN_R, "Right camera"), Item(PIN_OFF, "Side cam off")),
         LIVE to listOf(Item("flLeft", "Left window"), Item("flRight", "Right window"), Item("flRear", "Rear window"), Item("flFront", "Front window"), Item("webFloatOn", "Web window"), Item("twOn", "Trip widget"), Item("flMedia", "Phone media buttons")))
     private const val IDLE_MS = 7_000L
 
@@ -113,7 +116,9 @@ object FloatQuick {
         private var lay: List<Item> = layItems()
         private fun layItems(): List<Item> = LayoutPresets.list(p).map { Item(SET + it.id, it.name) }.ifEmpty { listOf(Item("@none", "No layout sets yet")) }
         private fun grp(i: Int): List<Item>? = if (i !in 0 until n) null else if (ITEMS[i].key == LAY) lay else GROUPS[ITEMS[i].key]
-        private fun gOn(it: Item) = if (it.key.startsWith(SET)) it.key == SET + LayoutPresets.active(p) else p.getBoolean(it.key, false)
+        private fun gOn(it: Item) = if (it.key.startsWith(SET)) it.key == SET + LayoutPresets.active(p)
+            else if (it.key.startsWith(PIN)) (it.key == PIN_L && BlindSpotHud.pin == 2) || (it.key == PIN_R && BlindSpotHud.pin == 3) || (it.key == PIN_B && BlindSpotHud.pin == BlindSpotHud.PIN_BOTH)
+            else p.getBoolean(it.key, false)
         private var gopen = -1                      // first-layer index of the group sector whose switches are showing
         private val g0 = DoubleArray(n); private val gSweep = DoubleArray(n) { 30.0 }
         private val volIdx = ITEMS.indexOfFirst { it.key == VOL }
@@ -321,7 +326,7 @@ object FloatQuick {
             if (h in 1000 until 2000) { lockBand = h - 1000; setVol(lockBand, x, y) }
             val wasS = smode
             if (h in n until 1000) smode = h - n else if (h >= 0 && h !in 3000 until 4000) smode = -1
-            if (h != hover && h >= 0) tick(if (h >= 3000) false else if (h >= 2000) !p.getBoolean(grp(gopen)!![h - 2000].key, false) else h < n && !isAction(ITEMS[h].key) && !flag(ITEMS[h].key))
+            if (h != hover && h >= 0) tick(if (h >= 3000) false else if (h >= 2000) !gOn(grp(gopen)!![h - 2000]) else h < n && !isAction(ITEMS[h].key) && !flag(ITEMS[h].key))
             if (h != hover || was != open || wasV != vopen || wasG != gopen || wasS != smode || h >= 1000) { hover = h; invalidate() }
         }
 
@@ -341,6 +346,12 @@ object FloatQuick {
                 val id = grp(gopen)!![h - 2000].key.removePrefix(SET)
                 LayoutPresets.list(p).firstOrNull { it.id == id }?.let { LayoutPresets.apply(p, it); HudLayer.restackAll(p); FloatMaster.reload(context); syncSoon(); Logger.log(context, "layout set applied from the arc: ${it.name}") }
                 close(); return true
+            }
+            if (h in 2000 until 3000 && grp(gopen)!![h - 2000].key.startsWith(PIN)) {
+                val want = when (grp(gopen)!![h - 2000].key) { PIN_L -> 2; PIN_R -> 3; PIN_B -> BlindSpotHud.PIN_BOTH; else -> -1 }
+                BlindSpotHud.pin = if (want == BlindSpotHud.pin) -1 else want   // the same side again = off
+                Logger.log(context, "side cam pinned from the arc: ${when (BlindSpotHud.pin) { 2 -> "left"; 3 -> "right"; BlindSpotHud.PIN_BOTH -> "both"; else -> "off" }}")
+                syncSoon(); close(); return true
             }
             if (h in 2000 until 3000 && grp(gopen)!![h - 2000].key == "@none") return true
             if (h in 2000 until 3000) { val k = grp(gopen)!![h - 2000].key; p.edit().putBoolean(k, !p.getBoolean(k, false)).apply(); syncSoon(); invalidate(); return true }
@@ -476,9 +487,14 @@ object FloatQuick {
                 "bsSignal" -> {   // turn arrow
                     cv.drawLine(cx - h, cy, cx + h * 0.3f, cy, line); q.moveTo(cx + h * 0.2f, cy - h * 0.6f); q.lineTo(cx + h, cy); q.lineTo(cx + h * 0.2f, cy + h * 0.6f); q.close(); cv.drawPath(q, fill)
                 }
-                "flLeft", "flRight" -> {   // a window with an arrow to the left or right
+                PIN_OFF -> { icon(cv, HCAM, cx, cy, h, color); cv.drawLine(cx - h, cy - h, cx + h, cy + h, line) }   // camera, struck through
+                PIN_B -> {   // a window with arrows to both sides
                     cv.drawRoundRect(cx - h, cy - h * 0.8f, cx + h, cy + h * 0.8f, 3 * d, 3 * d, line)
-                    val s = if (kind == "flLeft") 1f else -1f
+                    for (s in floatArrayOf(1f, -1f)) { q.reset(); q.moveTo(cx - s * h * 0.15f, cy - h * 0.4f); q.lineTo(cx - s * h * 0.7f, cy); q.lineTo(cx - s * h * 0.15f, cy + h * 0.4f); q.close(); cv.drawPath(q, fill) }
+                }
+                "flLeft", "flRight", PIN_L, PIN_R -> {   // a window with an arrow to the left or right
+                    cv.drawRoundRect(cx - h, cy - h * 0.8f, cx + h, cy + h * 0.8f, 3 * d, 3 * d, line)
+                    val s = if (kind == "flLeft" || kind == PIN_L) 1f else -1f
                     q.moveTo(cx + s * h * 0.35f, cy - h * 0.4f); q.lineTo(cx - s * h * 0.35f, cy); q.lineTo(cx + s * h * 0.35f, cy + h * 0.4f); q.close(); cv.drawPath(q, fill)
                 }
                 "mcOn" -> {   // Zed: rounded body, visor strip with a light bar, two wheels, antenna
@@ -623,7 +639,7 @@ object FloatQuick {
             line.style = Paint.Style.STROKE; line.strokeWidth = 2.5f * d; line.color = edge
             cv.drawCircle(bx, by, r0 - 2f * d, line)
             for ((i, it) in ITEMS.withIndex()) {
-                val on = if (grp(i) != null) grp(i)!!.any { h -> p.getBoolean(h.key, false) } else !isAction(it.key) && flag(it.key)
+                val on = if (grp(i) != null) grp(i)!!.any { h -> if (h.key.startsWith(PIN)) gOn(h) else p.getBoolean(h.key, false) } else !isAction(it.key) && flag(it.key)
                 drawSector(a0[i], sweep1, r0, r1, on || (it.key == PA && LivePa.live()), hover == i || (i == driveIdx && open) || (i == volIdx && vopen) || (i == gopen), it.key, !isAction(it.key) && !on)
             }
             if (gopen >= 0) for ((k, it) in grp(gopen)!!.withIndex()) { val on = gOn(it); drawSector((g0[gopen] + gSweep[gopen] * k).toFloat(), gSweep[gopen].toFloat(), r2a, r2, on, hover == 2000 + k, it.key, !on) }
@@ -638,7 +654,7 @@ object FloatQuick {
                 hover == paIdx -> if (LivePa.status.isNotEmpty()) LivePa.status else "LIVE outside  " + "|".repeat((LivePa.level * 20).toInt().coerceIn(0, 20))
                 hover in 0 until n -> ITEMS[hover].label + if (ITEMS[hover].key == DIR) (if (outside()) ": Outside" else ": Cabin") else if (ITEMS[hover].key == APP || ITEMS[hover].key == VOL || grp(hover) != null) "" else if (hover != driveIdx) (if (flag(ITEMS[hover].key)) ": ON" else ": OFF") else (curMode?.let { c -> modes.firstOrNull { it.first == c }?.second?.let { m -> ": $m" } } ?: "")
                 hover in 3000 until 4000 -> { val row = (hover - 3000) / 100; modes[smode].second + (when (row) { 0 -> " steering: "; 1 -> " regen: "; 2 -> " lane keep assist: "; else -> " one-pedal drive: " }) + feelOpts(row)[(hover - 3000) % 100].second + if (feelVal(row) == feelOpts(row)[(hover - 3000) % 100].first) " (set)" else "" }
-                hover in 2000 until 3000 -> grp(gopen)!![hover - 2000].let { g -> if (g.key == "@none") g.label else if (g.key.startsWith(SET)) g.label + (if (gOn(g)) " (in use)" else "") else g.label + if (gOn(g)) ": ON" else ": OFF" }
+                hover in 2000 until 3000 -> grp(gopen)!![hover - 2000].let { g -> if (g.key == "@none" || g.key == PIN_OFF) g.label else if (g.key.startsWith(SET)) g.label + (if (gOn(g)) " (in use)" else "") else g.label + if (gOn(g)) ": ON" else ": OFF" }
                 hover >= 1000 -> bandName[hover - 1000] + ": " + bandText(hover - 1000)
                 hover >= n -> modes[hover - n].second + if (modes[hover - n].first == curMode) " (current)" else ""
                 else -> "Slide to a sector, lift to choose"

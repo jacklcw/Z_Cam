@@ -40,7 +40,7 @@ import android.view.WindowManager
  * picks one panel and flattens the fisheye (same maths as the dashboard). Holds CameraCapture.halLock while open, so Sentry
  * snapshots/live view just report "camera busy" during a lane change.
  */
-class BlindSpotHud(private val ctx: Context) {
+class BlindSpotHud(private val ctx: Context, private val extra: Boolean = false) {   // extra: second HUD window, only shows the right camera while both are pinned
     companion object {
         // Window types to try for the HUD picture (higher types may stack above the car's own HUD content; refused types fall back to overlay)
         val WIN_NAMES = listOf("Overlay (normal)", "System overlay", "System alert", "Private presentation", "Display overlay")
@@ -76,6 +76,9 @@ class BlindSpotHud(private val ctx: Context) {
         @Volatile var activePanel = -1
         /** Latest indicator reading (0 off / 1 left / 2 right / 3 hazard), for the floating windows' arrows. */
         @Volatile var rawNow = 0
+        /** Side camera pinned on the HUD from the floating button's ring (PANEL_LEFT=2 / PANEL_RIGHT=3 / PIN_BOTH=4, -1 = none). Kept in memory only, so a restart drops it; cleared when the car is put in P. */
+        @Volatile var pin = -1
+        const val PIN_BOTH = 4
         private val sideUntil = LongArray(4)
         /** True while the indicator is on for [panel] (PANEL_LEFT=2 / PANEL_RIGHT=3), plus the hold time. Used by the floating windows. */
         fun indicating(panel: Int) = panel in 2..3 && System.currentTimeMillis() < sideUntil[panel]
@@ -95,6 +98,7 @@ class BlindSpotHud(private val ctx: Context) {
     }
 
     private val p = ctx.getSharedPreferences("cfg", Context.MODE_PRIVATE)
+    private val hubKey = if (extra) "hud2" else HUB_KEY
     private val main = Handler(Looper.getMainLooper())
     private var thread: HandlerThread? = null
     private var bg: Handler? = null
@@ -147,8 +151,10 @@ class BlindSpotHud(private val ctx: Context) {
     fun start() {
         if (running) return
         running = true
-        HudLayer.raisers["cam"] = { if (view != null) { removeViewNow(); showImpl(shownPanel) } }   // rare: the picture must sit in front of something added after it
-        HudLayer.raisers["arr"] = { if (arrows[0] != null) { removeArrow(); updateArrow(lastArrowRaw) } }
+        if (!extra) {
+            HudLayer.raisers["cam"] = { if (view != null) { removeViewNow(); showImpl(shownPanel) } }   // rare: the picture must sit in front of something added after it
+            HudLayer.raisers["arr"] = { if (arrows[0] != null) { removeArrow(); updateArrow(lastArrowRaw) } }
+        }
         thread = HandlerThread("blindspot").apply { start() }
         bg = Handler(thread!!.looper).also { it.post(::poll) }
         Logger.log(ctx, "blindspot: started")
@@ -157,7 +163,7 @@ class BlindSpotHud(private val ctx: Context) {
     fun stop() {
         if (!running) return
         running = false
-        HudLayer.raisers.remove("cam"); HudLayer.raisers.remove("arr")
+        if (!extra) { HudLayer.raisers.remove("cam"); HudLayer.raisers.remove("arr") }
         bg?.post { closeCamera(); thread?.quitSafely() }
         main.post { removeArrow(); removeViewNow() }
         bg = null
@@ -170,6 +176,10 @@ class BlindSpotHud(private val ctx: Context) {
     private fun pollImpl() {
         if (!running) return
         val h = bg ?: return
+        if (extra) {   // no blinker logic: the right camera stays while both are pinned
+            if (pin == PIN_BOTH) main.post { show(PANEL_RIGHT) } else main.post(::removeView)
+            h.postDelayed(::poll, POLL_MS); return
+        }
         if (getFunctionValue == null && !connect()) { h.postDelayed(::poll, 10_000); return }
         val raw = try {
             (getFunctionValue!!.invoke(function, FUNC_INDICATOR) as? Number)?.toInt() ?: -1
@@ -183,14 +193,25 @@ class BlindSpotHud(private val ctx: Context) {
         val now = System.currentTimeMillis()
         if (raw != 0 && raw != -1) Park.poke()
         // The car moving also counts as "not parked", straight away: after a long stop the GPS needs a while for a fix, and the camera views should be ready by the first blinker, not opened by it
-        if (now - speedAt > 1000) { speedAt = now; if ((readSpeed() ?: 0f) > 0.5f || inDriveOrReverse()) Park.poke() }
+        if (now - speedAt > 1000) {
+            speedAt = now
+            val g = readGear()
+            if ((readSpeed() ?: 0f) > 0.5f || g == 0x00200220 || g == 0x00200240) Park.poke()
+            // a pinned side camera goes off when the car is put in P
+            if (g == 0x00200230 && lastGear != null && lastGear != 0x00200230 && pin > 0) { pin = -1; Logger.log(ctx, "blindspot: pinned side cam off (P)") }
+            if (g != null) lastGear = g
+        }
         if (raw == 1) sideUntil[PANEL_LEFT] = now + holdMs(p)
         if (raw == 2) sideUntil[PANEL_RIGHT] = now + holdMs(p)
-        val hudOn = p.getBoolean("bsHud", false)   // the poller also runs just for the floating windows
+        val pinned = pin.takeIf { it == PANEL_LEFT || it == PANEL_RIGHT || it == PIN_BOTH } ?: -1
+        val hudOn = p.getBoolean("bsHud", false) || pinned > 0   // the poller also runs just for the floating windows
         // While a settings slider is being dragged the app stamps bsPreviewUntil: show the chosen
         // side even with the indicator off, so the new angle/size/tilt can be judged live.
         val preview = p.getLong("bsPreviewUntil", 0L) > now
-        val panel = if (!hudOn) -1 else when (raw) { 1 -> PANEL_LEFT; 2 -> PANEL_RIGHT; else -> if (preview) (if (p.getInt("bsPreviewSide", PANEL_RIGHT) == PANEL_LEFT) PANEL_LEFT else PANEL_RIGHT) else -1 }
+        // pinned: that side stays on; the other side's blinker swaps the view until its hold time ends
+        // both pinned: this window keeps the left camera, the extra window has the right one
+        val panel = if (!hudOn) -1 else if (pinned == PIN_BOTH) PANEL_LEFT else when (raw) { 1 -> PANEL_LEFT; 2 -> PANEL_RIGHT; else -> if (preview) (if (p.getInt("bsPreviewSide", PANEL_RIGHT) == PANEL_LEFT) PANEL_LEFT else PANEL_RIGHT)
+            else if (pinned > 0) (if (now < sideUntil[5 - pinned]) 5 - pinned else pinned) else -1 }
         // Everything lives in the left HUD region: the arrow only shows when the camera picture isn't covering it.
         rawNow = raw
         // The in-app arrow editor stamps bsArrPrevUntil: show that side's arrow (blinking) even with the indicator off.
@@ -219,12 +240,12 @@ class BlindSpotHud(private val ctx: Context) {
         (speedFn?.invoke(speedMgr, 0x00100100) as? Number)?.toFloat()?.takeIf { !it.isNaN() && it != 255f && it != -65535f }
     } catch (_: Throwable) { speedFn = null; null }
     private var gearFn: java.lang.reflect.Method? = null
-    /** In D or R: the car is in use even when stopped (red light, queue), so the camera views must not count it as parked. */
-    private fun inDriveOrReverse(): Boolean = try {
+    private var lastGear: Int? = null
+    /** Raw gear (P 0x00200230, D 0x00200220, R 0x00200240, N 0x00200210) or null. In D or R the car is in use even when stopped, so the camera views must not count it as parked. */
+    private fun readGear(): Int? = try {
         if (gearFn == null) { val c = carCache; speedMgr = speedMgr ?: c?.javaClass?.getMethod("getSensorManager")?.invoke(c); gearFn = speedMgr?.javaClass?.getMethod("getSensorEvent", Int::class.javaPrimitiveType) }
-        val g = (gearFn?.invoke(speedMgr, 0x00200200) as? Number)?.toInt()
-        g == 0x00200220 || g == 0x00200240
-    } catch (_: Throwable) { gearFn = null; false }
+        (gearFn?.invoke(speedMgr, 0x00200200) as? Number)?.toInt()
+    } catch (_: Throwable) { gearFn = null; null }
     private fun releaseCar() {
         val c = carCache ?: return
         carCache = null; speedFn = null; gearFn = null; speedMgr = null
@@ -267,7 +288,7 @@ class BlindSpotHud(private val ctx: Context) {
         val v = view
         if (v != null) {
             leaving?.let { it.cancel(); leaving = null; ExitAnim.reset(v); guide?.visibility = View.VISIBLE }   // indicator came back mid-animation
-            if (panel != shownPanel) { shownPanel = panel; activePanel = panel; relayout(v); renderer?.panel = panel }
+            if (panel != shownPanel) { shownPanel = panel; if (!extra) activePanel = panel; relayout(v); renderer?.panel = panel }
             applyLive(v)
             syncGuide(v)
             return
@@ -293,7 +314,7 @@ class BlindSpotHud(private val ctx: Context) {
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
         } }
         var tv = newTv(wctx)
-        shownPanel = panel; activePanel = panel
+        shownPanel = panel; if (!extra) activePanel = panel
         try {
             try { wctx.getSystemService(WindowManager::class.java).addView(tv, params(hud, wtype)) }
             catch (e: Throwable) {
@@ -335,6 +356,12 @@ class BlindSpotHud(private val ctx: Context) {
             lp.gravity = Gravity.TOP or Gravity.LEFT
             lp.x = (hudW * p.getInt("bsPosX$sfx", 20) / 100 - w / 2).coerceIn(0, (hudW - w).coerceAtLeast(0))
             lp.y = (hudH * p.getInt("bsPosY$sfx", 36) / 100 - s / 2).coerceIn(0, (hudH - s).coerceAtLeast(0))
+            if (extra) {   // both pinned: the right picture moves beside the left one instead of covering it
+                val sL = hudH * gi("bsSize", PANEL_LEFT).coerceIn(40, 100) / 100
+                val wL = (sL * gi("bsAspect", PANEL_LEFT).coerceIn(40, 250) / 100).coerceAtMost(hudW)
+                val xL = (hudW * p.getInt("bsPosX_L", 20) / 100 - wL / 2).coerceIn(0, (hudW - wL).coerceAtLeast(0))
+                if (lp.x < xL + wL && lp.x + w > xL) lp.x = (xL + wL + 8).coerceAtMost((hudW - w).coerceAtLeast(0))
+            }
         } else { lp.gravity = Gravity.CENTER_VERTICAL or hGrav(shownPanel); lp.x = 0; lp.y = 0 }
     }
 
@@ -464,7 +491,7 @@ class BlindSpotHud(private val ctx: Context) {
     private fun removeViewNow() {
         leaving?.cancel(); leaving = null
         val v = view ?: return
-        view = null; shownPanel = -1; activePanel = -1
+        view = null; shownPanel = -1; if (!extra) activePanel = -1
         guide?.let { g -> try { g.context.getSystemService(WindowManager::class.java).removeView(g) } catch (_: Throwable) {} }; guide = null; guidePanel = -1
         try { v.context.getSystemService(WindowManager::class.java).removeView(v) } catch (_: Throwable) {}
         Logger.log(ctx, "blindspot: HUD off")
@@ -483,14 +510,14 @@ class BlindSpotHud(private val ctx: Context) {
         r.mirror = gb("bsMirror", shownPanel)
         CamTune.applyLook(p, if (shownPanel == PANEL_LEFT) "L" else "R", r)
         renderer = r
-        CamHub.add(ctx, HUB_KEY, r)
+        CamHub.add(ctx, hubKey, r)
     }
 
     // Unhook from the shared GL/camera before the surface dies.
     private fun closeCamera() {
         val r = renderer ?: return
         renderer = null
-        CamHub.remove(HUB_KEY, r)
+        CamHub.remove(hubKey, r)
     }
 }
 

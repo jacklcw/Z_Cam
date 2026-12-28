@@ -1,3 +1,7 @@
+0.137.1 (BETA)
+- BETA: untested build (Side cam pin, Both).
+- New: Side cam sector on the floating button: Left, Both, Right or Off pins the side camera(s) on the HUD without the blinker. Same side again or Off turns it off; it also goes off in P.
+
 0.136.1
 - New: Sunshade card: up to 4 time windows that open the sunshade to a set amount when the car is switched on (only in P). Also set from ZDash, Automations, Climate (sunshade ids from ZeekCommand by nagy592, MIT).
 
