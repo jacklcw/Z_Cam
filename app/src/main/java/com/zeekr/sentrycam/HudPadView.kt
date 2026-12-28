@@ -13,6 +13,7 @@ import android.view.View
  * Touch an item to select it, drag to move, pinch to resize. Items can be hidden on the pad (editor only) so stacked ones can be pulled apart.
  */
 class HudPadView(c: Context, private val onSelect: (Item) -> Unit, private val onChange: (Item) -> Unit, private val onRelease: (Item) -> Unit = {}) : View(c) {
+    /** kind 8 = tyre pressures (car top view, TyreHud.ASPECT wide per 1 high). */
     /** kind 5 = speed limit sign (square, size = % of the HUD height). */
     /** kind 4 = free guide rectangle (default radar / speedometer area, editor only): centre x/y in %, size in HUD pixels gw x gh. */
     /** kind 0 = camera box (square), 1 = web page box (9:16), 2 = turn arrow (2:1), 3 = rev bar (a strip on the top/bottom/right edge: pos 0/1/2, size = thickness %, gap = distance from the edge %). x/y = centre in % of the HUD, size = % of the HUD height. */
@@ -24,8 +25,8 @@ class HudPadView(c: Context, private val onSelect: (Item) -> Unit, private val o
         /** Smallest gap that keeps the rev bar inside the visible windshield area (bottom edge is cut at y 341 of 480, right edge at x 1329 of 1440). */
         fun minGap() = if (kind == 3) (when (pos) { 1 -> 29; 2 -> 8; else -> 0 }) else 0
         fun custom() = kind == 3 && pos == 3
-        fun min() = when (kind) { 0 -> 40; 1 -> 20; 3 -> 2; 5 -> 10; 6 -> 8; 7 -> 6; else -> 5 }
-        fun max() = when (kind) { 0 -> 100; 1 -> 200; 3 -> 30; 5 -> 80; 6 -> 60; else -> 40 }
+        fun min() = when (kind) { 0 -> 40; 1 -> 20; 3 -> 2; 5 -> 10; 6 -> 8; 7 -> 6; 8 -> 20; else -> 5 }
+        fun max() = when (kind) { 0 -> 100; 1 -> 200; 3 -> 30; 5 -> 80; 6 -> 60; 8 -> 100; else -> 40 }
     }
     val items = ArrayList<Item>()      // drawn in this order, so later ones sit on top
     var sel: Item? = null
@@ -73,7 +74,7 @@ class HudPadView(c: Context, private val onSelect: (Item) -> Unit, private val o
             return RectF(cx - gw / 2, cy - gh / 2, cx + gw / 2, cy + gh / 2)
         }
         val hh = 480f * i.size / 100f * sc()
-        val ww = when (i.kind) { 0 -> hh * i.aspect / 100f; 1 -> hh * 9f / 16f; 5 -> hh; 6 -> hh * 6.5f; 7 -> hh * 1.8f; 2 -> hh * i.aspect / 100f; else -> hh * 2f }
+        val ww = when (i.kind) { 0 -> hh * i.aspect / 100f; 1 -> hh * 9f / 16f; 5 -> hh; 6 -> hh * 6.5f; 7 -> hh * 1.8f; 8 -> hh * TyreHud.ASPECT; 2 -> hh * i.aspect / 100f; else -> hh * 2f }
         val cx = px(i.x.toFloat()); val cy = py(i.y.toFloat())
         return RectF(cx - ww / 2, cy - hh / 2, cx + ww / 2, cy + hh / 2)
     }
@@ -170,7 +171,7 @@ class HudPadView(c: Context, private val onSelect: (Item) -> Unit, private val o
                         hh = dy.coerceIn(lo, hi); ww = dx.coerceIn(hh * 0.4f, hh * 2.5f)
                         s.aspect = (ww / hh * 100f).toInt().coerceIn(40, 250)
                     } else {   // fixed shape: the larger pull wins
-                        val ratio = when (s.kind) { 1 -> 9f / 16f; 6 -> 6.5f; 7 -> 1.8f; else -> 1f }
+                        val ratio = when (s.kind) { 1 -> 9f / 16f; 6 -> 6.5f; 7 -> 1.8f; 8 -> TyreHud.ASPECT; else -> 1f }
                         hh = Math.max(dy, dx / ratio).coerceIn(lo, hi); ww = hh * ratio
                     }
                     s.size = (hh / sc() / 480f * 100f).toInt().coerceIn(s.min(), s.max())

@@ -261,6 +261,28 @@ class MainActivity : AppCompatActivity() {
                     "I understand", "Cancel", cancelable = false, onNegative = { btn.isChecked = false }) { apply(true) }
             }
         }
+        findViewById<CompoundButton>(R.id.tyOn).apply {
+            isChecked = p.getBoolean("tyOn", false)
+            setOnCheckedChangeListener { _, on ->
+                p.edit().putBoolean("tyOn", on).putLong("tyPreviewUntil", if (on) System.currentTimeMillis() + 6000 else 0L).apply()
+                if (on && !android.provider.Settings.canDrawOverlays(this@MainActivity)) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+                    catch (_: Throwable) { Toast.makeText(this@MainActivity, "Allow 'Display over other apps' for this app", Toast.LENGTH_LONG).show() }
+                }
+                val i = Intent(this@MainActivity, CamService::class.java)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            }
+        }
+        findViewById<CompoundButton>(R.id.tyLhd).apply {
+            isChecked = p.getBoolean("tyLhd", false)
+            setOnCheckedChangeListener { _, on -> p.edit().putBoolean("tyLhd", on).putLong("tyPreviewUntil", System.currentTimeMillis() + 6000).apply() }
+        }
+        findViewById<Button>(R.id.tyUnit).apply {
+            val names = listOf("kPa", "psi", "bar")
+            fun label() { text = "Tyre unit: " + names[p.getInt("tyUnit", 0).coerceIn(0, 2)] }
+            label()
+            setOnClickListener { p.edit().putInt("tyUnit", (p.getInt("tyUnit", 0) + 1) % 3).putLong("tyPreviewUntil", System.currentTimeMillis() + 6000).apply(); label() }
+        }
         findViewById<CompoundButton>(R.id.bsHud).apply {
             isChecked = p.getBoolean("bsHud", false)
             setOnCheckedChangeListener { _, on ->
@@ -1560,7 +1582,7 @@ class MainActivity : AppCompatActivity() {
     private val BACKUP_SKIP = setOf("bsPreviewUntil", "bsNoHoldUntil", "bsPreviewSide", "bsArrPrevUntil", "bsArrPrevSide", "flSizeStamp", "revPreviewUntil", "slPreviewUntil", "slBeepPrev", "webPreviewUntil", "twSnapSeq", "twReset", "pfTab", "revTab")
     private fun backupCat(k: String): String? = when {
         k in BACKUP_SKIP -> null
-        k.startsWith("lk") || k.startsWith("bs") || k.startsWith("sl") || k.startsWith("fl") || k.startsWith("fm") || k.startsWith("stitch") || k.startsWith("stSeam") || k.startsWith("stBlend") || k == "parkCut" || k.startsWith("mm") || k.startsWith("gd") || k == "hudZ" || k == "layoutPresets" || k == "layoutActive" -> "cam"
+        k.startsWith("lk") || k.startsWith("bs") || k.startsWith("sl") || k.startsWith("fl") || k.startsWith("fm") || k.startsWith("stitch") || k.startsWith("stSeam") || k.startsWith("stBlend") || k == "parkCut" || k.startsWith("mm") || k.startsWith("ty") || k.startsWith("gd") || k == "hudZ" || k == "layoutPresets" || k == "layoutActive" -> "cam"
         k == "webBookmarks" || k == "webHistory" || k == "webTabs" || k == "webTabsDesk" || k == "webTabIdx" || k == "webUrl" -> "webdata"
         k.startsWith("web") -> "web"
         k.startsWith("eng") || k.startsWith("welcome") || k.startsWith("lock") -> "eng"
@@ -1578,7 +1600,7 @@ class MainActivity : AppCompatActivity() {
     // (the window switches, camera tuning...). Defaults go in first, saved values override them.
     private fun backupDefaults(): Map<String, Any> {
         val m = LinkedHashMap<String, Any>()
-        for (k in listOf("flLeft", "flRight", "flRear", "flFront", "flOnly_L", "flOnly_R", "flLeftGear", "flRightGear", "flRearGear", "flFrontGear", "flBlinkCenter", "flBlinkOwn", "flBlackBg", "bsHud", "bsRightPos", "revOn", "slOn", "slBeep", "slLog", "mmOn", "webHudOn", "webFloatOn", "webFloatAlways", "flMedia")) m[k] = false
+        for (k in listOf("flLeft", "flRight", "flRear", "flFront", "flOnly_L", "flOnly_R", "flLeftGear", "flRightGear", "flRearGear", "flFrontGear", "flBlinkCenter", "flBlinkOwn", "flBlackBg", "bsHud", "bsRightPos", "revOn", "slOn", "slBeep", "slLog", "mmOn", "tyOn", "tyLhd", "webHudOn", "webFloatOn", "webFloatAlways", "flMedia")) m[k] = false
         for (k in listOf("flMaster", "parkCut", "bsSignal", "slGlow")) m[k] = true
         m["revVert"] = false; m["revGearOn"] = false; m["revFlash"] = true; m["revLen"] = 90; m["revX"] = 55; m["revY"] = 65; m["revGearX"] = 12; m["revGearY"] = 65; m["revGearSize"] = 10
         m["revAlign"] = "0"; m["revSrc"] = "0"; m["revGearFont"] = "Orbitron"
@@ -1789,6 +1811,7 @@ class MainActivity : AppCompatActivity() {
         val gear = HudPadView.Item("gear", "GEAR", 7, true, 0xFFFFFFFF.toInt())
         val lim = HudPadView.Item("lim", "LIMIT", 5, true, 0xFFFF4D4D.toInt())
         val mm = HudPadView.Item("mm", "DRIVE MODE", 6, true, 0xFF00E5FF.toInt())
+        val tyr = HudPadView.Item("tyr", "TYRES", 8, false, 0xFF7CFFB2.toInt())
         // guides: where the car's own radar / surround display and speedometer sit by default (measured on the car; user moves are kept in prefs "gd*")
         val radar = HudPadView.Item("radar", "RADAR", 4, true, 0xFFB48EFF.toInt()).apply { x = 62; y = 49; gw = 432; gh = 408 }
         val speed = HudPadView.Item("speed", "SPEEDO", 4, true, 0xFFFFD166.toInt()).apply { x = 38; y = 44; gw = 96; gh = 142 }
@@ -1820,6 +1843,7 @@ class MainActivity : AppCompatActivity() {
                 0 -> e.putLong("bsPreviewUntil", until).putInt("bsPreviewSide", if (i.left) 2 else 3)
                 2 -> e.putLong("bsArrPrevUntil", until).putInt("bsArrPrevSide", if (i.left) 1 else 2)
                 5 -> e.putLong("slPreviewUntil", until)
+                8 -> e.putLong("tyPreviewUntil", until)
                 1 -> e.putLong("webPreviewUntil", until)   // show the page on the HUD while it is being placed, even with its switch off
                 else -> {}
             }
@@ -1872,6 +1896,7 @@ class MainActivity : AppCompatActivity() {
             }
             mm.x = p.getInt("mmX", 36); mm.y = p.getInt("mmY", 55); mm.size = p.getInt("mmSize", 16).coerceIn(8, 60)
             lim.x = p.getInt("slX", 44); lim.y = p.getInt("slY", 12); lim.size = p.getInt("slSize", 25).coerceIn(10, 80)
+            tyr.x = p.getInt("tyX", 85); tyr.y = p.getInt("tyY", 36); tyr.size = p.getInt("tySize", 36).coerceIn(20, 100)
             web.size = p.getInt("webSize", 122).coerceIn(20, 200); web.x = p.getInt("webPosX", 19); web.y = p.getInt("webPosY", 61)
             for (a in listOf(arrL, arrR)) {
                 val l = a.left
@@ -1891,6 +1916,7 @@ class MainActivity : AppCompatActivity() {
                     "gear" -> e.putInt("revGearX", i.x).putInt("revGearY", i.y).putInt("revGearSize", i.size)
                     "mm" -> e.putInt("mmX", i.x).putInt("mmY", i.y).putInt("mmSize", i.size)
                     "lim" -> e.putInt("slX", i.x).putInt("slY", i.y).putInt("slSize", i.size)
+                    "tyr" -> e.putInt("tyX", i.x).putInt("tyY", i.y).putInt("tySize", i.size)
                     "web" -> e.putInt("webPosX", i.x).putInt("webPosY", i.y).putInt("webSize", i.size)
                     "radar", "speed" -> e.putInt("gdX_${i.id}", i.x).putInt("gdY_${i.id}", i.y).putInt("gdW_${i.id}", i.gw).putInt("gdH_${i.id}", i.gh)
                     "camL", "camR" -> e.putInt("bsPosX$k", i.x).putInt("bsPosY$k", i.y).putInt("bsSize$k", i.size).putInt("bsAspect$k", i.aspect)
@@ -1904,7 +1930,7 @@ class MainActivity : AppCompatActivity() {
         fun applyZ() {
             pad.items.clear(); pad.items += listOf(radar, speed, mm)   // guides first: they sit underneath
             val ord = HudLayer.order(p)
-            for (id in ord) pad.items += when (id) { "cam" -> listOf(camL, camR); "arr" -> listOf(arrL, arrR); "web" -> listOf(web); "rev" -> listOf(rev, gear); else -> listOf(lim) }
+            for (id in ord) pad.items += when (id) { "cam" -> listOf(camL, camR); "arr" -> listOf(arrL, arrR); "web" -> listOf(web); "rev" -> listOf(rev, gear); "tyr" -> listOf(tyr); else -> listOf(lim) }
             layerInfo.text = "Layers, back to front: " + ord.joinToString(" > ") { HudLayer.NAMES[it] ?: it } + "\nTap an item on the pad, then move it."
             pad.invalidate()
         }
@@ -1913,7 +1939,7 @@ class MainActivity : AppCompatActivity() {
         host.addView(pad, LinearLayout.LayoutParams(-1, -2))
         // eye chips: lit = shown on the pad (editor only, the HUD itself is not affected)
         host.addView(TextView(this).apply { tag = "m"; text = "Show on pad (hide items that are in the way while arranging):"; setPadding(0, dp(10), 0, 0) })
-        val chipDefs = listOf("L cam" to camL, "R cam" to camR, "Web" to web, "Rev bar" to rev, "Gear" to gear, "Limit" to lim, "Mode" to mm, "L arrow" to arrL, "R arrow" to arrR)
+        val chipDefs = listOf("L cam" to camL, "R cam" to camR, "Web" to web, "Rev bar" to rev, "Gear" to gear, "Limit" to lim, "Mode" to mm, "L arrow" to arrL, "R arrow" to arrR, "Tyres" to tyr)
         for (rowDefs in chipDefs.chunked(5)) {   // two rows of equal-width, one-line chips so nothing wraps out of line
             val crow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
             for (n in 0 until 5) {
@@ -2042,7 +2068,7 @@ class MainActivity : AppCompatActivity() {
             ZDialog.show(this, "Reset HUD layout?", "Cameras, web page and arrows (not the rev bar, which is per drive mode) go back to their default places, sizes and arrow looks.", "Reset") {
                 val e = p.edit()
                 for (k in listOf("_L", "_R")) for (b in BlindSpotHud.ARROW_KEYS + listOf("bsPosX", "bsPosY", "bsSize")) e.remove(b + k)
-                for (b in listOf("webPosX", "webPosY", "webSize", "slX", "slY", "slSize")) e.remove(b)
+                for (b in listOf("webPosX", "webPosY", "webSize", "slX", "slY", "slSize", "tyX", "tyY", "tySize")) e.remove(b)
                 e.apply(); load()
             }
         }
@@ -2578,6 +2604,8 @@ class MainActivity : AppCompatActivity() {
                 "Reference for the engine sound character. Facts only.\n\n" +
                 "ZXing (github.com/zxing/zxing), Apache-2.0\n" +
                 "Draws the setup QR.\n\n" +
+                "Zeekr 7X 2025 3D model by ItsDiyor (Sketchfab), CC BY 4.0\n" +
+                "Simplified and rendered from the top for the HUD tyre view.\n\n" +
                 "Not affiliated with ZEEKR."
         }
         val scroll = ScrollView(this).apply { addView(tv) }

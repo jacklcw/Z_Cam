@@ -66,6 +66,7 @@ class CamService : Service() {
     private var floatCam: FloatCam? = null
     private var tripWidget: TripWidget? = null
     private var speedLimit: SpeedLimitHud? = null
+    private var tyreHud: TyreHud? = null
     private val mainH = android.os.Handler(android.os.Looper.getMainLooper())
     // Wakes the poll loop's sleep early (network back, shutdown) WITHOUT Thread.interrupt(): an interrupt landing
     // mid-capture aborted the camera open and used to leave the camera held open.
@@ -146,7 +147,7 @@ class CamService : Service() {
             return
         }
         CampGuard.sync(this, false); WelcomeWatch.sync(this, false)
-        DriveProfile.sync(this, getSharedPreferences("cfg", MODE_PRIVATE).let { it.getBoolean("pfOn", false) || it.getBoolean("mmOn", false) || (it.getString("acCirc", "0") ?: "0") != "0" || (it.getString("acRear", "0") ?: "0") != "0" || !it.getString("shadeRules", "").isNullOrEmpty() }); syncBlindSpot(); syncRevBar(); syncWebHud(); syncFloatCam(); syncTripWidget(); syncSpeedLimit(); syncPark(); Mascot.sync(this)
+        DriveProfile.sync(this, getSharedPreferences("cfg", MODE_PRIVATE).let { it.getBoolean("pfOn", false) || it.getBoolean("mmOn", false) || (it.getString("acCirc", "0") ?: "0") != "0" || (it.getString("acRear", "0") ?: "0") != "0" || !it.getString("shadeRules", "").isNullOrEmpty() }); syncBlindSpot(); syncRevBar(); syncWebHud(); syncFloatCam(); syncTripWidget(); syncSpeedLimit(); syncTyreHud(); syncPark(); Mascot.sync(this)
         try { com.zeekr.sentrycam.sound.DriveSound.refresh(this) } catch (e: Throwable) { Logger.log(this, "enginesound: ${e.javaClass.simpleName} ${e.message ?: ""}") }
     }
 
@@ -345,6 +346,13 @@ class CamService : Service() {
         val on = sp.getBoolean("slOn", false) || sp.getBoolean("slDebug", false)
         if (on && speedLimit == null) speedLimit = SpeedLimitHud(this).also { it.start() }
         if (!on) { speedLimit?.stop(); speedLimit = null }
+    }
+
+    // Tyre pressures on the HUD follow the "tyOn" pref; MainActivity re-sends a start intent on toggle.
+    private fun syncTyreHud() {
+        val on = getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("tyOn", false)
+        if (on && tyreHud == null) tyreHud = TyreHud(this).also { it.start() }
+        if (!on) { tyreHud?.stop(); tyreHud = null }
     }
 
     // Trip widget (floating driving statistics) follows the "twOn" pref; settings changes just re-send a start intent.

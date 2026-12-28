@@ -1,3 +1,19 @@
+0.138.2 (BETA)
+- BETA: untested build (tyre HUD from the car's own sensors).
+- New: Tyre HUD reads pressures live from the car's tyre sensors; works without the relay. Falls back to the relay if the car gives none.
+
+0.138.1 (BETA)
+- BETA: untested build (HUD tyre unit and temperature).
+- New: Tyre HUD shows the pressure unit and each tyre's temperature.
+
+0.138.0 (BETA)
+- BETA: untested build (HUD tyre pressures).
+- New: Tyre pressures on the HUD: top view of the car with each tyre's pressure beside it (red = tyre warning). Switch under HUD, Show on HUD; place it on the pad (Tyres). Needs the relay link.
+
+0.137.2 (BETA)
+- BETA: untested build (Sentry clip upload fix).
+- Fixed: requested Sentry clips could stall halfway with HTTP 503. Clips now upload in smaller pieces.
+
 0.137.1 (BETA)
 - BETA: untested build (Side cam pin, Both).
 - New: Side cam sector on the floating button: Left, Both, Right or Off pins the side camera(s) on the HUD without the blinker. Same side again or Off turns it off; it also goes off in P.
