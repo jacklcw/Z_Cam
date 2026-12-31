@@ -224,7 +224,7 @@ class TripWidget(private val ctx: Context) {
                     val g = (event?.invoke(sensor, GEAR) as? Number)?.toInt()
                     gear = when (g) { 0x00200230 -> "P"; 0x00200240 -> "R"; 0x00200210 -> "N"; 0x00200220 -> "D"; else -> gear }
                 } catch (_: Throwable) {}
-                mode = when (fn(DRIVE_MODE)) { 0x22010101 -> "Comfort"; 0x22010102 -> "Standard"; 0x22010103 -> "Sport"; else -> mode }
+                mode = when (fn(DRIVE_MODE)) { 0x22010101 -> "Eco"; 0x22010102 -> "Comfort"; 0x22010103 -> "Sport"; else -> mode }
                 regen = fn(POWER_FLOW) in REGEN_FLOWS
             }
         }

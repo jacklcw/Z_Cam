@@ -273,6 +273,22 @@ class MainActivity : AppCompatActivity() {
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
             }
         }
+        findViewById<CompoundButton>(R.id.mmAnim).apply {
+            isChecked = p.getBoolean("mmAnim", false)
+            val previews = ArrayList<Runnable>()
+            setOnCheckedChangeListener { _, on ->
+                p.edit().putBoolean("mmAnim", on).apply()
+                if (on && !android.provider.Settings.canDrawOverlays(this@MainActivity)) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+                    catch (_: Throwable) { Toast.makeText(this@MainActivity, "Allow 'Display over other apps' for this app", Toast.LENGTH_LONG).show() }
+                }
+                val i = Intent(this@MainActivity, CamService::class.java)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+                // preview: each mode's effect once, one after another (a new flip cancels the previous run)
+                previews.forEach { removeCallbacks(it) }; previews.clear()
+                if (on) DriveProfile.MODES.forEachIndexed { k, (code, _) -> Runnable { ModeHud.anim(this@MainActivity, code, DriveProfile.modeColor(p, code)) }.also { previews.add(it); postDelayed(it, k * 3000L) } }
+            }
+        }
         findViewById<CompoundButton>(R.id.tyLhd).apply {
             isChecked = p.getBoolean("tyLhd", false)
             setOnCheckedChangeListener { _, on -> p.edit().putBoolean("tyLhd", on).putLong("tyPreviewUntil", System.currentTimeMillis() + 6000).apply() }
@@ -1600,7 +1616,7 @@ class MainActivity : AppCompatActivity() {
     // (the window switches, camera tuning...). Defaults go in first, saved values override them.
     private fun backupDefaults(): Map<String, Any> {
         val m = LinkedHashMap<String, Any>()
-        for (k in listOf("flLeft", "flRight", "flRear", "flFront", "flOnly_L", "flOnly_R", "flLeftGear", "flRightGear", "flRearGear", "flFrontGear", "flBlinkCenter", "flBlinkOwn", "flBlackBg", "bsHud", "bsRightPos", "revOn", "slOn", "slBeep", "slLog", "mmOn", "tyOn", "tyLhd", "webHudOn", "webFloatOn", "webFloatAlways", "flMedia")) m[k] = false
+        for (k in listOf("flLeft", "flRight", "flRear", "flFront", "flOnly_L", "flOnly_R", "flLeftGear", "flRightGear", "flRearGear", "flFrontGear", "flBlinkCenter", "flBlinkOwn", "flBlackBg", "bsHud", "bsRightPos", "revOn", "slOn", "slBeep", "slLog", "mmOn", "mmAnim", "tyOn", "tyLhd", "webHudOn", "webFloatOn", "webFloatAlways", "flMedia")) m[k] = false
         for (k in listOf("flMaster", "parkCut", "bsSignal", "slGlow")) m[k] = true
         m["revVert"] = false; m["revGearOn"] = false; m["revFlash"] = true; m["revLen"] = 90; m["revX"] = 55; m["revY"] = 65; m["revGearX"] = 12; m["revGearY"] = 65; m["revGearSize"] = 10
         m["revAlign"] = "0"; m["revSrc"] = "0"; m["revGearFont"] = "Orbitron"

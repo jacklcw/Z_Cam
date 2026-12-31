@@ -217,6 +217,11 @@
                         android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"/>
                     <TextView android:tag="m" android:text="Pressures come from the Zeekr cloud through the relay (needs the relay link), updated every minute. Red = the car's own tyre warning. Place and resize it on the HUD pad under Layout (Tyres)."
                         android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp"/>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/mmAnim" android:tag="sw"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="Drive mode switch animation"/>
+                    <TextView android:tag="m" android:text="Short effect along the bottom of the HUD on a drive mode change, like the driver display: leaves for Eco, waves for Comfort, shards for Sport. Colour follows the mode colour under Driving profiles. Turning it on plays all three once."
+                        android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="4dp"/>
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/webOn" android:tag="sw"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:text="Web page (yields to the side camera)"/>

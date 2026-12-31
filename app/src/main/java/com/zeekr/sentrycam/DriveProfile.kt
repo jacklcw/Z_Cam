@@ -30,14 +30,16 @@ object DriveProfile {
     private const val FUNC_LKA = 0x20070100
     /** One-pedal drive switch (IVehicle SETTING_FUNC_E_PEDAL): 0 off, 1 on, as seen in the car log. Stored per mode as 0 keep, 1 on, 2 off. */
     private const val FUNC_EPEDAL = 0x20180100
-    /** (regen level code, label), from the car's IVehicle ENERGY_REGENERATION_LEVEL_* constants (the car screen only offers these two). */
-    val REGEN = listOf(0x20020502 to "Standard", 0x20020503 to "Strong")
-    /** Steering feel, from IVehicle STEERING_ASSISTANCE_LEVEL_* (the car's Light / Standard / Heavy follow low / medium / high assistance codes 03 / 02 / 01 as seen in the change log). */
-    val STEER = listOf(0x20070803 to "Light", 0x20070802 to "Standard", 0x20070801 to "Heavy")
+    /** Stored for "None": the car's ENERGY_REGENERATION_LEVEL_OFF is 0, which the prefs already use for "keep as is". */
+    const val REGEN_NONE = -1
+    /** (regen level code, label), from the car's IVehicle ENERGY_REGENERATION_LEVEL_* constants (OFF / LOW / MID / HIGH, the four the car screen offers since the late-2026 OTA). */
+    val REGEN = listOf(REGEN_NONE to "None", 0x20020501 to "Low", 0x20020502 to "Medium", 0x20020503 to "High")
+    /** Steering feel, from IVehicle STEERING_ASSISTANCE_LEVEL_* (the car's Comfort / Standard / Sport since the late-2026 OTA follow low / medium / high assistance codes 03 / 02 / 01 as seen in the change log). */
+    val STEER = listOf(0x20070803 to "Comfort", 0x20070802 to "Standard", 0x20070801 to "Sport")
     private val AMBIENT_MODE_CANDIDATES = intArrayOf(0x2a092f00, 0x2a080900, 0x2a080a00, 0x2a091d00, 0x2a092900, 0x2a092d00, 0x2a080400)
 
-    /** (drive-mode code, label). Labels follow the existing engine-sound naming of codes 01/02/03. */
-    val MODES = listOf(0x22010101 to "Comfort", 0x22010102 to "Standard", 0x22010103 to "Sport")
+    /** (drive-mode code, label). Labels follow the car screen since the late-2026 OTA (codes 01/02/03 = Eco / Comfort / Sport). */
+    val MODES = listOf(0x22010101 to "Eco", 0x22010102 to "Comfort", 0x22010103 to "Sport")
     val COLOR_NAMES = listOf("Keep", "Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Violet", "Pink", "White")
     private val COLORS = intArrayOf(0, 0xFFFF2020.toInt(), 0xFFFF8000.toInt(), 0xFFFFE000.toInt(), 0xFF20FF40.toInt(),
         0xFF00E5FF.toInt(), 0xFF2040FF.toInt(), 0xFF9040FF.toInt(), 0xFFFF40B0.toInt(), 0xFFFFFFFF.toInt())
@@ -47,6 +49,10 @@ object DriveProfile {
     fun colorOf(s: String?): Int { val v = s?.toIntOrNull() ?: 0; return if (v in 1 until COLORS.size) COLORS[v] else v }
 
     fun hex(code: Int) = Integer.toHexString(code)
+
+    /** A drive mode's HUD colour: its ambient colour under Driving profiles, else green / cyan / red for Eco / Comfort / Sport. */
+    fun modeColor(p: android.content.SharedPreferences, mode: Int) =
+        colorOf(p.getString("pfColor_" + hex(mode), "0")).takeIf { it != 0 } ?: when (mode) { 0x22010101 -> 0xFF20FF40.toInt(); 0x22010103 -> 0xFFFF2020.toInt(); else -> 0xFF00E5FF.toInt() }
 
     /** The car's air circulation right now: 1 recirculation, 2 fresh air, 3 auto, 0 unknown (for the ZDash card). */
     fun circNow(ctx: Context): Int = read(ctx, FUNC_CIRC)?.let { CIRC_VALUES.indexOf(it).coerceAtLeast(0) } ?: 0
@@ -104,10 +110,14 @@ object DriveProfile {
         val app = ctx.applicationContext
         Thread { try {
             val p = app.getSharedPreferences("cfg", Context.MODE_PRIVATE); val h = hex(mode)
-            p.getString("pfRegen_$h", "0")?.toIntOrNull()?.takeIf { it != 0 }?.let { write(app, FUNC_REGEN, it) }
+            regen(app, p, h)
             p.getString("pfSteer_$h", "0")?.toIntOrNull()?.takeIf { it != 0 }?.let { write(app, FUNC_STEER, it) }
             lka(app, p, h); epedal(app, p, h)
         } catch (e: Throwable) { log(app, "feel ${e.javaClass.simpleName} ${e.message}") } }.start()
+    }
+
+    private fun regen(ctx: Context, p: android.content.SharedPreferences, h: String) {
+        p.getString("pfRegen_$h", "0")?.toIntOrNull()?.takeIf { it != 0 }?.let { write(ctx, FUNC_REGEN, if (it == REGEN_NONE) 0 else it) }
     }
 
     private fun lka(ctx: Context, p: android.content.SharedPreferences, h: String) {
@@ -161,7 +171,7 @@ object DriveProfile {
     fun revSizeDef(code: Int) = if (code == 0x22010101) 7 else 15
     const val REV_GAP = 29   // lowest spot that is still inside the visible windshield area
     const val REGEN_BAR_DEF = 0xFF00E65A.toInt()
-    /** App defaults for a mode's rev bar: Comfort has it off; Standard on with the Ice colours; Sport on with the Sport colours; bottom edge, slanted. */
+    /** App defaults for a mode's rev bar: Eco has it off; Comfort on with the Ice colours; Sport on with the Sport colours; bottom edge, slanted. */
     fun revDef(code: Int, key: String): String = when (key) {
         "pfRev" -> if (code == 0x22010101) "1" else "2"   // 0 keep, 1 off, 2 on
         "pfRevPos" -> "1"                                  // bottom edge
@@ -219,7 +229,7 @@ object DriveProfile {
             val cur = stableColor.takeIf { it != 0 } ?: (read(ctx, FUNC_COLOR[0]) ?: 0)
             if (cur != 0 && cur != show && bg != null) { fadeTo(cur, show, 1500L); shown = show } else FUNC_COLOR.forEach { write(ctx, it, show) }
         }
-        if (colour) p.getString("pfRegen_$h", "0")?.toIntOrNull()?.takeIf { it != 0 }?.let { write(ctx, FUNC_REGEN, it) }
+        if (colour) regen(ctx, p, h)
         if (colour) p.getString("pfSteer_$h", "0")?.toIntOrNull()?.takeIf { it != 0 }?.let { write(ctx, FUNC_STEER, it) }
         if (colour) lka(ctx, p, h)
         if (colour) epedal(ctx, p, h)
@@ -252,11 +262,12 @@ object DriveProfile {
         lastIgn = ign
         if (mode > 0 && mode != lastMode && MODES.any { it.first == mode }) {
             log(ctx, "drive mode 0x${hex(mode)}")
-            if (lastMode != -1 && p.getBoolean("mmOn", false)) {   // a real switch (not the first read): name on the HUD, plus the click unless the arc just played it
-                val nm = MODES.first { it.first == mode }.second
-                val c = colorOf(p.getString("pfColor_" + hex(mode), "0")).takeIf { it != 0 } ?: when (mode) { 0x22010101 -> 0xFF20FF40.toInt(); 0x22010103 -> 0xFFFF2020.toInt(); else -> 0xFF00E5FF.toInt() }
-                ModeHud.show(ctx, nm, c)
-                if (System.currentTimeMillis() - ModeClick.lastAt > 3000) ModeClick.play()
+            if (lastMode != -1) {   // a real switch (not the first read)
+                if (p.getBoolean("mmAnim", false)) ModeHud.anim(ctx, mode, modeColor(p, mode))   // the driver display's switch effect on the HUD
+                if (p.getBoolean("mmOn", false)) {   // name on the HUD, plus the click unless the arc just played it
+                    ModeHud.show(ctx, MODES.first { it.first == mode }.second, modeColor(p, mode))
+                    if (System.currentTimeMillis() - ModeClick.lastAt > 3000) ModeClick.play()
+                }
             }
             lastMode = mode
             gradient = false; lastTarget = 0

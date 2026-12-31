@@ -1,21 +1,34 @@
-0.138.2 (BETA)
-- BETA: untested build (tyre HUD from the car's own sensors).
+0.139.2
+- Tested release of 0.137.1 to 0.139.1 (no longer BETA).
+
+0.139.1
+- Change: Drive mode switch animation now plays at the rev bar's height and thickness, so it no longer covers the radar box.
+
+0.139.0
+- New: Drive mode switch animation on the HUD, like the driver display: leaves for Eco, waves for Comfort, shards for Sport, in the mode's colour. Switch under HUD, Show on HUD (also on the floating button); turning it on plays all three once.
+
+0.138.5
+- Change: Steering levels renamed to match the car's new OTA: Light is now Comfort, Heavy is now Sport. Your profile settings stay as they were.
+
+0.138.4
+- Change: Drive modes renamed to match the car's new OTA: Comfort is now Eco, Standard is now Comfort. Your profile settings stay as they were.
+
+0.138.3
+- New: Driving profiles: regen strength per drive mode now offers None, Low, Medium and High, matching the car's new OTA (also on the floating button). Old Standard / Strong picks carry over as Medium / High.
+
+0.138.2
 - New: Tyre HUD reads pressures live from the car's tyre sensors; works without the relay. Falls back to the relay if the car gives none.
 
-0.138.1 (BETA)
-- BETA: untested build (HUD tyre unit and temperature).
+0.138.1
 - New: Tyre HUD shows the pressure unit and each tyre's temperature.
 
-0.138.0 (BETA)
-- BETA: untested build (HUD tyre pressures).
+0.138.0
 - New: Tyre pressures on the HUD: top view of the car with each tyre's pressure beside it (red = tyre warning). Switch under HUD, Show on HUD; place it on the pad (Tyres). Needs the relay link.
 
-0.137.2 (BETA)
-- BETA: untested build (Sentry clip upload fix).
+0.137.2
 - Fixed: requested Sentry clips could stall halfway with HTTP 503. Clips now upload in smaller pieces.
 
-0.137.1 (BETA)
-- BETA: untested build (Side cam pin, Both).
+0.137.1
 - New: Side cam sector on the floating button: Left, Both, Right or Off pins the side camera(s) on the HUD without the blinker. Same side again or Off turns it off; it also goes off in P.
 
 0.136.1

@@ -44,7 +44,7 @@ object FloatQuick {
         Item(LIVE, "Floating windows"), Item(LAY, "Layout sets"), Item("flLock", "Lock window position"),
         Item(APP, "Open Z Cam"))
     private val GROUPS = mapOf(
-        HUD to listOf(Item("revOn", "Rev bar"), Item("webHudOn", "Web on HUD"), Item("bsHud", "HUD side cam"), Item("bsSignal", "Turn arrow on HUD"), Item("slOn", "Speed limit on HUD"), Item("slBeep", "Speed limit sound"), Item("slDebug", "Road info text"), Item("mmOn", "Drive mode on HUD")),
+        HUD to listOf(Item("revOn", "Rev bar"), Item("webHudOn", "Web on HUD"), Item("bsHud", "HUD side cam"), Item("bsSignal", "Turn arrow on HUD"), Item("slOn", "Speed limit on HUD"), Item("slBeep", "Speed limit sound"), Item("slDebug", "Road info text"), Item("mmOn", "Drive mode on HUD"), Item("mmAnim", "Mode animation on HUD")),
         HCAM to listOf(Item(PIN_L, "Left camera"), Item(PIN_B, "Both cameras"), Item(PIN_R, "Right camera"), Item(PIN_OFF, "Side cam off")),
         LIVE to listOf(Item("flLeft", "Left window"), Item("flRight", "Right window"), Item("flRear", "Rear window"), Item("flFront", "Front window"), Item("webFloatOn", "Web window"), Item("twOn", "Trip widget"), Item("flMedia", "Phone media buttons")))
     private const val IDLE_MS = 7_000L
@@ -125,7 +125,7 @@ object FloatQuick {
         private val paIdx = ITEMS.indexOfFirst { it.key == PA }
         private var looping = false
         private fun redrawLoop() { if (LivePa.live() || hover == paIdx) { invalidate(); main.postDelayed({ redrawLoop() }, 80L) } else looping = false }
-        private val modes = DriveProfile.MODES.reversed()   // the ring runs clockwise, so this puts Comfort on the left and Sport on the right
+        private val modes = DriveProfile.MODES.reversed()   // the ring runs clockwise, so this puts Eco on the left and Sport on the right
         private val curMode: Int? = try { DriveProfile.currentMode(c) } catch (_: Throwable) { null }
         private var hover = -1                      // 0 until n = first layer, n + j = drive mode j
         private var lockBand = -1                   // the volume arc the finger is dragging: it stays on that arc (and the ring stays still) until lift
@@ -477,12 +477,18 @@ object FloatQuick {
                     cv.drawPath(q, fill)
                     cv.drawArc(RectF(cx - h * 0.4f, cy - h * 0.55f, cx + h * 0.6f, cy + h * 0.55f), -45f, 90f, false, line)
                 }
-                "mmOn" -> {   // three rising bars (Comfort / Standard / Sport)
+                "mmOn" -> {   // three rising bars (Eco / Comfort / Sport)
                     line.strokeWidth = 3.4f * d
                     cv.drawLine(cx - h * 0.7f, cy + h * 0.8f, cx - h * 0.7f, cy + h * 0.1f, line)
                     cv.drawLine(cx, cy + h * 0.8f, cx, cy - h * 0.3f, line)
                     cv.drawLine(cx + h * 0.7f, cy + h * 0.8f, cx + h * 0.7f, cy - h * 0.8f, line)
                     line.strokeWidth = 2.4f * d
+                }
+                "mmAnim" -> {   // a wave along the bottom with a leaf rising above it
+                    q.moveTo(cx - h, cy + h * 0.55f); q.quadTo(cx - h * 0.5f, cy + h * 0.05f, cx, cy + h * 0.55f); q.quadTo(cx + h * 0.5f, cy + h * 1.05f, cx + h, cy + h * 0.55f)
+                    cv.drawPath(q, line); q.reset()
+                    q.moveTo(cx + h * 0.1f, cy - h); q.quadTo(cx + h * 0.75f, cy - h * 0.45f, cx + h * 0.1f, cy + h * 0.1f); q.quadTo(cx - h * 0.55f, cy - h * 0.45f, cx + h * 0.1f, cy - h); q.close()
+                    cv.drawPath(q, fill)
                 }
                 "bsSignal" -> {   // turn arrow
                     cv.drawLine(cx - h, cy, cx + h * 0.3f, cy, line); q.moveTo(cx + h * 0.2f, cy - h * 0.6f); q.lineTo(cx + h, cy); q.lineTo(cx + h * 0.2f, cy + h * 0.6f); q.close(); cv.drawPath(q, fill)
@@ -582,9 +588,10 @@ object FloatQuick {
                     val c = kind[2] - '0'; cv.drawCircle(cx, cy - h * 0.35f, h * 0.6f, line)
                     for (k in 0 until c) cv.drawLine(cx - h * 0.7f, cy + h * (0.6f + 0.35f * k), cx + h * 0.7f, cy + h * (0.6f + 0.35f * k), line)
                 }
-                "rg1", "rg2" -> {   // 1 or 2 stacked down chevrons: standard, strong regeneration
-                    val c = kind[2] - '0'
-                    for (k in 0 until c) { val y = cy - h * 0.5f + k * h * 0.8f; cv.drawLine(cx - h * 0.7f, y, cx, y + h * 0.6f, line); cv.drawLine(cx, y + h * 0.6f, cx + h * 0.7f, y, line) }
+                "rg1", "rg2", "rg3", "rg4" -> {   // stacked down chevrons: none (one, struck through), low 1, medium 2, high 3
+                    val c = (kind[2] - '1').coerceAtLeast(1); val s = h * 0.55f; val y0 = cy - ((c - 1) * s + h * 0.6f) / 2
+                    for (k in 0 until c) { val y = y0 + k * s; cv.drawLine(cx - h * 0.7f, y, cx, y + h * 0.6f, line); cv.drawLine(cx, y + h * 0.6f, cx + h * 0.7f, y, line) }
+                    if (kind == "rg1") cv.drawLine(cx - h, cy - h, cx + h, cy + h, line)
                 }
                 "snow" -> { for (k in 0..2) { val a = Math.toRadians(k * 60.0); cv.drawLine(cx - h * Math.cos(a).toFloat(), cy - h * Math.sin(a).toFloat(), cx + h * Math.cos(a).toFloat(), cy + h * Math.sin(a).toFloat(), line) } }
             }
