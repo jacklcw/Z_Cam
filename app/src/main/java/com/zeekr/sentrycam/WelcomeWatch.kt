@@ -17,10 +17,12 @@ object WelcomeWatch {
     private const val SEATED_MS = 4000L
     private const val IGNITION = 0x20259000; private const val IGN_ON = 0x00200105; private const val IGN_DRIVING = 0x00200107
     private var unreadLogged = false
+    private const val CHARGE_PORT = 0x21020500   // 1 = charge port open (cable in / charging), 0 = closed
+    private var lastPort: Int? = null
 
     fun sync(ctx: Context, safe: Boolean) {
         val p = ctx.getSharedPreferences("cfg", Context.MODE_PRIVATE)
-        val on = !safe && (p.getString("welcomeOn", "off") == "on" || p.getString("lockOn", "off") == "on")
+        val on = !safe && (p.getString("welcomeOn", "off") == "on" || p.getString("lockOn", "off") == "on" || p.getString("chargeSndOn", "off") == "on")
         if (on) start(ctx.applicationContext) else stop()
     }
 
@@ -37,13 +39,23 @@ object WelcomeWatch {
         })
     }
 
+    /** Charging sound: plays once when the charge port goes from closed to open (cable going in). */
+    private fun chargeTick(ctx: Context) {
+        if (ctx.getSharedPreferences("cfg", Context.MODE_PRIVATE).getString("chargeSndOn", "off") != "on") { lastPort = null; return }
+        val port = CampGuard.readCode(ctx, CHARGE_PORT) ?: return
+        if (port != lastPort) Logger.log(ctx, "charge sound: port=$port")
+        if (lastPort == 0 && port == 1) com.zeekr.sentrycam.sound.LockSound.playCharge(ctx)
+        lastPort = port
+    }
+
     @Synchronized private fun stop() {
         val t = thread ?: return
-        thread = null; lastLocked = null
+        thread = null; lastLocked = null; lastPort = null
         t.quitSafely()
     }
 
     private fun tick(ctx: Context) {
+        chargeTick(ctx)
         val raw = CampGuard.lockState(ctx)
         if (raw == null) { if (!unreadLogged) { unreadLogged = true; Logger.log(ctx, "welcome: lock state unreadable") }; return }
         val locked = raw == 1

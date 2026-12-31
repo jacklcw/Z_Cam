@@ -1404,6 +1404,24 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { com.zeekr.sentrycam.sound.LockSound.play(this@MainActivity) }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         hint("Sound played when the car locks, so you know it is locked as you walk away. Uses the outside volume below.")
+        heading("Charging sound (outside speaker)")
+        chips("chargeSndOn", listOf("off", "on"), listOf("Off", "Play on plug-in"), 2)
+        run {
+            val keys = com.zeekr.sentrycam.sound.ChargeSynth.KEYS.toList()
+            val names = com.zeekr.sentrycam.sound.ChargeSynth.NAMES.toList()
+            body.addView(Button(this).apply {
+                tag = "btn2"; isAllCaps = false
+                fun cur() = keys.indexOf(p.getString("chargeSndStyle", "glass")).coerceAtLeast(0)
+                fun show() { text = "Sound: " + names[cur()] }
+                show()
+                setOnClickListener { ZDialog.choose(this@MainActivity, "Charging sound", names, cur()) { i -> p.edit().putString("chargeSndStyle", keys[i]).apply(); show(); com.zeekr.sentrycam.sound.LockSound.playCharge(this@MainActivity) } }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
+        body.addView(Button(this).apply {
+            tag = "btn2"; text = "Play charging sound"; isAllCaps = false
+            setOnClickListener { com.zeekr.sentrycam.sound.LockSound.playCharge(this@MainActivity) }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        hint("Sound played when the charge port opens to plug in. Uses the outside volume below.")
         heading("Feel")
         // buttons that only matter for some sound styles are hidden unless the current style, or a driving profile's style, uses them
         val gated = ArrayList<Pair<List<View>, Set<String>>>()
@@ -1601,7 +1619,7 @@ class MainActivity : AppCompatActivity() {
         k.startsWith("lk") || k.startsWith("bs") || k.startsWith("sl") || k.startsWith("fl") || k.startsWith("fm") || k.startsWith("stitch") || k.startsWith("stSeam") || k.startsWith("stBlend") || k == "parkCut" || k.startsWith("mm") || k.startsWith("ty") || k.startsWith("gd") || k == "hudZ" || k == "layoutPresets" || k == "layoutActive" -> "cam"
         k == "webBookmarks" || k == "webHistory" || k == "webTabs" || k == "webTabsDesk" || k == "webTabIdx" || k == "webUrl" -> "webdata"
         k.startsWith("web") -> "web"
-        k.startsWith("eng") || k.startsWith("welcome") || k.startsWith("lock") -> "eng"
+        k.startsWith("eng") || k.startsWith("welcome") || k.startsWith("lock") || k.startsWith("chargeSnd") -> "eng"
         k.startsWith("pf") || k == "acCirc" || k == "acLast" || k == "acRear" || k == "shadeRules" -> "pf"
         k.startsWith("tw") -> "tw"
         k.startsWith("mc") -> "mc"

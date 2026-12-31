@@ -35,6 +35,12 @@ public final class LockSound {
         playStyle(context, null);
     }
 
+    /** Plays the chosen charging sound (ChargeSynth key in pref "chargeSndStyle"). */
+    public static void playCharge(Context context) {
+        String k = context.getSharedPreferences("cfg", Context.MODE_PRIVATE).getString("chargeSndStyle", "glass");
+        playStyle(context, "ch_" + k);
+    }
+
     /** Plays a given style key (the unlock sounds, "u_..."); null = the chosen lock style. */
     public static void playStyle(Context context, String style) {
         if (busy) {
@@ -93,7 +99,7 @@ public final class LockSound {
         try {
             int rate = SoundOutput.RATE;
             String st = style != null ? style : p.getString("lockStyle", "chirp");
-            float[][] ns = st.startsWith("ev_") ? new float[0][] : notes(st);
+            float[][] ns = st.startsWith("ev_") || st.startsWith("ch_") ? new float[0][] : notes(st);
             int edge = Math.round(EDGE_SEC * rate);
             int total = rate / 10;
             for (float[] n : ns) total += Math.round((n[2] + n[3]) * rate);
@@ -101,6 +107,12 @@ public final class LockSound {
             if (st.startsWith("ev_")) {
                 lr = loadWav(app, "ev/" + st.substring(3) + ".wav", rate, amp / 0.15f);
                 total = lr.length / 2;
+            } else if (st.startsWith("ch_")) {   // charging sounds: synthesised, scaled like the ev_ clips
+                float[] m = ChargeSynth.render(st.substring(3), rate);
+                float g = Math.min(0.95f, amp / 0.15f * 0.6f);
+                total = m.length + rate / 10;
+                lr = new float[2 * total];
+                for (int i = 0; i < m.length; i++) { lr[2 * i] = m[i] * g; lr[2 * i + 1] = m[i] * g; }
             }
             int pos = 0;
             for (float[] n : ns) {

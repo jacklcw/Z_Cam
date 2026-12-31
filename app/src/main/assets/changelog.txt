@@ -1,3 +1,7 @@
+0.140.0 (BETA)
+- BETA: untested build (charging sound).
+- New: Charging sound on the outside speaker when the charge port opens to plug in. 11 modern sounds to pick from. Off by default: Engine sound, Charging sound.
+
 0.139.2
 - Tested release of 0.137.1 to 0.139.1 (no longer BETA).
 
