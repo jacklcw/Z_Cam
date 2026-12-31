@@ -1,3 +1,23 @@
+0.140.5
+- Tested release of 0.140.0 to 0.140.4 (no longer BETA).
+- New: Charging sound on the outside speaker each time charging starts, even with the cable already in. 11 modern sounds to pick from. Off by default: Sound, Charging sound.
+- Change: Engine sound section renamed to Sound.
+
+0.140.4 (BETA)
+- BETA: charging sound now plays each time charging starts (untested in the car).
+- Change: test charging scan removed.
+
+0.140.3 (BETA)
+- BETA: test build to find the car's charging-started signal.
+- Test: charging scan now also watches the car's power flow signal.
+
+0.140.2 (BETA)
+- BETA: test build to find the car's charging-started signal.
+- Test: while the charge port is open, logs the car's charging values for 15 min so the charging sound can follow Start charging.
+
+0.140.1
+- Change: Engine sound section renamed to Sound (engine, welcome, lock and charging sounds).
+
 0.140.0 (BETA)
 - BETA: untested build (charging sound).
 - New: Charging sound on the outside speaker when the charge port opens to plug in. 11 modern sounds to pick from. Off by default: Engine sound, Charging sound.

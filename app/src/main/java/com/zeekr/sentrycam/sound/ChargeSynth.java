@@ -2,7 +2,7 @@ package com.zeekr.sentrycam.sound;
 
 import java.util.Random;
 
-/** Z_Cam: the charging sounds (played when the charge port opens), synthesised offline into a mono buffer peaking at 1. */
+/** Z_Cam: the charging sounds (played when charging starts), synthesised offline into a mono buffer peaking at 1. */
 public final class ChargeSynth {
     public static final String[] KEYS = {"glass", "sweep", "whoosh", "pad", "holo", "pulse", "crystal", "sonar", "twotone", "chime", "bubbles"};
     public static final String[] NAMES = {"Glass rise", "Digital sweep + chord", "Airy whoosh", "Soft synth swell", "Hologram blips", "Pulse ring", "Crystal notes", "Sonar ping", "Minimal two-tone", "Soft EV chime", "Battery filling"};

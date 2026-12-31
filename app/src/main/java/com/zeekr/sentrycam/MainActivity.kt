@@ -1421,7 +1421,7 @@ class MainActivity : AppCompatActivity() {
             tag = "btn2"; text = "Play charging sound"; isAllCaps = false
             setOnClickListener { com.zeekr.sentrycam.sound.LockSound.playCharge(this@MainActivity) }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-        hint("Sound played when the charge port opens to plug in. Uses the outside volume below.")
+        hint("Sound played each time charging starts. Uses the outside volume below.")
         heading("Feel")
         // buttons that only matter for some sound styles are hidden unless the current style, or a driving profile's style, uses them
         val gated = ArrayList<Pair<List<View>, Set<String>>>()
@@ -1479,9 +1479,9 @@ class MainActivity : AppCompatActivity() {
 
     // Every card collapses on its own (any number can be open in either column); the open ones are remembered.
     private val cards = ArrayList<Triple<LinearLayout, TextView, String>>()
-    private fun openSet(): MutableSet<String> = (p.getString("openSections", null) ?: "Driving profiles").split("|").filter { it.isNotEmpty() }.toMutableSet()
+    private fun openSet(): MutableSet<String> = (p.getString("openSections", null) ?: "Driving profiles").split("|").filter { it.isNotEmpty() }.map { if (it == "Engine sound") "Sound" else it }.toMutableSet()
     private val SECTION_ICONS = mapOf("Relay" to R.drawable.ic_sec_relay, "Cameras" to R.drawable.ic_sec_camera, "Backup" to R.drawable.ic_sec_backup,
-        "Driving profiles" to R.drawable.ic_sec_profile, "Engine sound" to R.drawable.ic_sec_engine, "HUD" to R.drawable.ic_sec_blind, "Camping mode" to R.drawable.ic_sec_camp, "Air conditioner" to R.drawable.ic_sec_ac, "Sunshade" to R.drawable.ic_sec_shade,
+        "Driving profiles" to R.drawable.ic_sec_profile, "Sound" to R.drawable.ic_sec_engine, "HUD" to R.drawable.ic_sec_blind, "Camping mode" to R.drawable.ic_sec_camp, "Air conditioner" to R.drawable.ic_sec_ac, "Sunshade" to R.drawable.ic_sec_shade,
         "360° live view" to R.drawable.ic_sec_live, "Web view" to R.drawable.ic_sec_web, "Floating windows" to R.drawable.ic_sec_float, "Trip widget" to R.drawable.ic_sec_trip, "Zed" to R.drawable.ic_sec_mascot, "Snapshot (works with ZDash)" to R.drawable.ic_sec_sentry)
     private val SIDE_BUTTONS = mapOf(R.id.checkUpdate to R.drawable.ic_btn_update, R.id.applyDefaults to R.drawable.ic_btn_reset, R.id.layoutSets to R.drawable.ic_btn_layout, R.id.backupCard to R.drawable.ic_sec_backup, R.id.dataUsage to R.drawable.ic_btn_data,
         R.id.viewLog to R.drawable.ic_btn_log, R.id.whatsNew to R.drawable.ic_btn_whatsnew, R.id.unlink to R.drawable.ic_btn_unlink, R.id.restartApp to R.drawable.ic_btn_restart, R.id.credits to R.drawable.ic_btn_credits, R.id.resetAll to R.drawable.ic_btn_reset)
@@ -1521,7 +1521,7 @@ class MainActivity : AppCompatActivity() {
         "Camping mode" to "auto-off when the car is empty",
         "Air conditioner" to "air circulation at start",
         "Sunshade" to "opening by time of day at start",
-        "Engine sound" to "simulated engine, volume, style",
+        "Sound" to "engine, welcome, lock, charging",
         "HUD" to "rev bar, side camera, turn arrow",
         "360\u00b0 live view" to "tune the four camera pictures",
         "Web view" to "browser on the HUD and in a window",

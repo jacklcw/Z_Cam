@@ -175,7 +175,7 @@
                 </LinearLayout>
                 <LinearLayout android:id="@+id/engCard" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="vertical" android:tag="card" android:layout_marginBottom="10dp">
-                    <TextView android:tag="h" android:text="Engine sound" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+                    <TextView android:tag="h" android:text="Sound" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/engOn" android:tag="sw"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:text="Simulated engine sound while driving (every drive mode)"/>
